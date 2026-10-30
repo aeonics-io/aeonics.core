@@ -5,6 +5,7 @@ import java.lang.management.MemoryMXBean;
 import java.lang.management.MemoryPoolMXBean;
 import java.lang.management.MemoryType;
 import java.lang.management.MemoryUsage;
+import java.util.concurrent.atomic.AtomicLong;
 
 import com.sun.management.OperatingSystemMXBean;
 
@@ -151,25 +152,51 @@ public class Hardware
 		 * System bean
 		 */
 		static final MemoryMXBean memory = ManagementFactory.getMemoryMXBean();
-		
+
+		/**
+		 * The minimum delay in ms between two collections requested by {@link #waitForSpace(long, long)}
+		 */
+		private static final long COLLECTION_INTERVAL = 5_000;
+
+		/**
+		 * The time of the last collection requested by {@link #waitForSpace(long, long)}, shared by all threads
+		 */
+		private static final AtomicLong lastCollection = new AtomicLong(0);
+
+		/**
+		 * Requests a garbage collection unless one was requested within the last {@link #COLLECTION_INTERVAL} ms.
+		 * When several threads call this at once, only one of them requests the collection.
+		 */
+		private static void collectIfDue()
+		{
+			long now = System.currentTimeMillis();
+			long last = lastCollection.get();
+			if( now - last < COLLECTION_INTERVAL ) return;
+			if( !lastCollection.compareAndSet(last, now) ) return; // another thread is collecting
+			System.gc();
+		}
+
 		/**
 		 * Waits for the specified amount of heap memory to be available.
-		 * <p>If a timeout is specified (&gt; 0) then this method will throw if it cannot observe enough free memory in time.</p>
-		 * <p>If the timeout is not specified (&lt;= 0) then this method will wait at most 10 seconds and proceed anyway.</p>
+		 * <p>If the timeout is not specified (&lt;= 0) then this method waits at most 10 seconds and throws if it cannot observe enough free memory in time.</p>
+		 * <p>If a timeout is specified (&gt; 0) then this method waits at most that long and proceeds anyway.</p>
 		 * <p>In all cases, an operating space of 15% of the maximum heap space is reserved. So the requested memory is deducted
 		 * from these 15%.</p>
-		 * 
+		 * <p>The used heap includes garbage that is not collected yet. While there is not enough free memory, a garbage collection
+		 * is requested at most once every 5 seconds across all callers, so that uncollected garbage alone does not hold back the caller.</p>
+		 *
 		 * @param limit the minimum amount of memory bytes while leaving 15% free heap space for normal operations
 		 * @param timeout the maximum ms to wait, or a default of 10 seconds if &lt;= 0
-		 * @throws IllegalStateException if the amount of free heap memory cannot be acheived in time and a timeout has been set explicitly
+		 * @throws IllegalStateException if the amount of free heap memory cannot be achieved in time and no timeout has been set
 		 */
 		public static void waitForSpace(long limit, long timeout)
 		{
 			long t = System.currentTimeMillis() + (timeout <= 0 ? 10_000 : timeout);
 			long l = (long) (RAM.Heap.MAX * 0.85) - limit;
-			
+
 			while( RAM.Heap.used() >= l )
 			{
+				collectIfDue();
 				try { Thread.sleep(1); } catch(InterruptedException ie) { /* ignore */ }
 				
 				if( System.currentTimeMillis() > t )
