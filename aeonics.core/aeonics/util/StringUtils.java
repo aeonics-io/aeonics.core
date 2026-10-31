@@ -442,7 +442,7 @@ public class StringUtils
 		
 		for( int i = 0; i < characters.length(); i++ )
 		{
-			if( s.indexOf(characters.charAt(i)) > 0 )
+			if( s.indexOf(characters.charAt(i)) >= 0 )
 				return true;
 		}
 		return false;
