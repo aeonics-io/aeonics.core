@@ -21,6 +21,7 @@ import aeonics.template.Parameter;
 import aeonics.template.Relationship;
 import aeonics.template.Template;
 import aeonics.util.Json;
+import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Tuple;
 
 /**
@@ -300,9 +301,7 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 			{
 				// only the canonical form is accepted, so the replay check can compare strings
 				// ("0" + otp or "+" + otp would otherwise parse to the same code)
-				if( otp == null || otp.length() != digits ) return false;
-				for( int i = 0; i < otp.length(); i++ )
-					if( otp.charAt(i) < '0' || otp.charAt(i) > '9' ) return false;
+				if( otp == null || otp.length() != digits || !StringUtils.isDigit(otp) ) return false;
 				int current = Integer.parseInt(otp);
 				
 				long timeslice = time / 1000L / period;
