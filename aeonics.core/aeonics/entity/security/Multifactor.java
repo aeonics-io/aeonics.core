@@ -21,6 +21,7 @@ import aeonics.template.Parameter;
 import aeonics.template.Relationship;
 import aeonics.template.Template;
 import aeonics.util.Json;
+import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Tuple;
 
 /**
@@ -298,6 +299,9 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 			
 			private boolean checkAt(String algorithm, int period, int digits, byte[] secret, String otp, long time) throws Exception
 			{
+				// only the canonical form is accepted, so the replay check can compare strings
+				// ("0" + otp or "+" + otp would otherwise parse to the same code)
+				if( otp == null || otp.length() != digits || !StringUtils.isDigit(otp) ) return false;
 				int current = Integer.parseInt(otp);
 				
 				long timeslice = time / 1000L / period;
