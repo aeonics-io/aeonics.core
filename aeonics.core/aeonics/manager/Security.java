@@ -358,7 +358,7 @@ public abstract class Security extends Manager.Type
 	 * @param user the user, must not be null
 	 * @param scope the scope of interest, must not be null
 	 * @param context the context data to check against rules and policies, may be null
-	 * @return true if the user is explicitly denied given the scope and context
+	 * @return true if the user is explicitly denied given the scope and context, also when the policies cannot be evaluated
 	 */
 	public boolean isExplicitlyDenied(User.Type user, String scope, Data context)
 	{
@@ -378,9 +378,10 @@ public abstract class Security extends Manager.Type
 		}
 		catch(Exception e)
 		{
+			// a deny that cannot be evaluated denies
 			Manager.of(Logger.class).warning(Security.class, e);
+			return true;
 		}
-		return false;
 	}
 	
 	/**

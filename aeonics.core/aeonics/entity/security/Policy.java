@@ -41,7 +41,8 @@ public abstract class Policy extends Item<Policy.Type>
 	public abstract static class Type extends Entity
 	{
 		/**
-		 * Evaluates the related rule to know if the access is denied
+		 * Evaluates the related rule to know if the access is denied.
+		 * A policy that denies must fail closed: a rule that cannot be evaluated (never set, deleted or failing) denies.
 		 * @param user the concerned user, must not be null but may be {@link User#ANONYMOUS} or {@link User#SYSTEM}
 		 * @param context the context data to feed to the rule, may be null
 		 * @return true if the rule matches, false otherwise
@@ -80,6 +81,29 @@ public abstract class Policy extends Item<Policy.Type>
 	}
 	
 	protected Class<? extends Policy> category() { return Policy.class; }
+	
+	/**
+	 * Evaluates the rule of a policy that denies, failing closed: a rule that was never set,
+	 * was deleted or fails to evaluate denies the access.
+	 * @param policy the policy that denies
+	 * @param user the concerned user
+	 * @param context the context data to feed to the rule, may be null
+	 * @return true if the access is denied
+	 */
+	private static boolean evaluateDeny(Policy.Type policy, User.Type user, Data context)
+	{
+		try
+		{
+			Rule.Type rule = policy.firstRelation("rule");
+			if( rule == null ) return true;
+			return rule.test(user, context);
+		}
+		catch(Exception e)
+		{
+			Manager.of(Logger.class).warning(Rule.class, e);
+			return true;
+		}
+	}
 	
 	// =========================================
 	//
@@ -129,6 +153,7 @@ public abstract class Policy extends Item<Policy.Type>
 	
 	/**
 	 * A policy that validates the rule to deny access. The rule applies to everyone.
+	 * If the rule cannot be evaluated (never set, deleted or failing), the access is denied.
 	 */
 	public static class Deny extends Policy
 	{
@@ -140,20 +165,7 @@ public abstract class Policy extends Item<Policy.Type>
 			{
 				if( user == User.SYSTEM ) return false;
 				
-				try
-				{
-					for( Tuple<Entity, Data> rules : relations("rule") )
-					{
-						Rule.Type rule = rules.a.cast();
-						if( rule != null )
-							return rule.test(user, context);
-					}
-				}
-				catch(Exception e)
-				{
-					Manager.of(Logger.class).warning(Rule.class, e);
-				}
-				return false;
+				return evaluateDeny(this, user, context);
 			}
 		}
 		
@@ -209,35 +221,20 @@ public abstract class Policy extends Item<Policy.Type>
 					if( users.a != null && id.equals(users.a.id()) )
 						return true;
 				
-				// 2. USER->ROLE IS REFERENCED
-				for( Tuple<Entity, Data> roles : relations("roles") )
+				// 2. USER->GROUP IS REFERENCED
+				for( Tuple<Entity, Data> usergroups : user.relations("groups") )
 				{
-					if( roles.a == null ) continue;
-					id = roles.a.id();
-					for( Tuple<Entity, Data> userroles : user.relations("roles") )
-						if( userroles.a != null && id.equals(userroles.a.id()) )
+					if( usergroups.a == null ) continue;
+					id = usergroups.a.id();
+					for( Tuple<Entity, Data> groups : relations("groups") )
+						if( groups.a != null && id.equals(groups.a.id()) )
 							return true;
 				}
 				
-				// 3. USER->GROUP IS REFERENCED
-				for( Tuple<Entity, Data> groups : relations("groups") )
-				{
-					if( groups.a == null ) continue;
-					id = groups.a.id();
-					for( Tuple<Entity, Data> usergroups : user.relations("groups") )
-						if( usergroups.a != null && id.equals(usergroups.a.id()) )
-							return true;
-					
-					// 4. USER->GROUP->ROLE IS REFERENCED
-					for( Tuple<Entity, Data> roles : relations("roles") )
-					{
-						if( roles.a == null ) continue;
-						id = roles.a.id();
-						for( Tuple<Entity, Data> grouproles : groups.a.relations("roles") )
-							if( grouproles.a != null && id.equals(grouproles.a.id()) )
-								return true;
-					}
-				}
+				// 3. USER->ROLE OR USER->GROUP->ROLE IS REFERENCED
+				for( Tuple<Entity, Data> roles : relations("roles") )
+					if( roles.a != null && user.hasRole(roles.a.<Role.Type>cast()) )
+						return true;
 				
 				return false;
 			}
@@ -281,12 +278,9 @@ public abstract class Policy extends Item<Policy.Type>
 				
 				try
 				{
-					for( Tuple<Entity, Data> rules : relations("rule") )
-					{
-						Rule.Type rule = rules.a.cast();
-						if( rule != null )
-							return rule.test(user, context);
-					}
+					Rule.Type rule = firstRelation("rule");
+					if( rule != null )
+						return rule.test(user, context);
 				}
 				catch(Exception e)
 				{
@@ -312,6 +306,7 @@ public abstract class Policy extends Item<Policy.Type>
 	/**
 	 * A policy that validates the rule to deny access for specific target users, roles or groups.
 	 * This policy should be used in an allow-by-default approach.
+	 * If the rule cannot be evaluated (never set, deleted or failing), the access is denied to the targets.
 	 */
 	public static class TargetedDeny extends TargetedPolicy
 	{
@@ -324,20 +319,7 @@ public abstract class Policy extends Item<Policy.Type>
 				if( user == User.SYSTEM ) return false;
 				if( !appliesTo(user) ) return false;
 				
-				try
-				{
-					for( Tuple<Entity, Data> rules : relations("rule") )
-					{
-						Rule.Type rule = rules.a.cast();
-						if( rule != null )
-							return rule.test(user, context);
-					}
-				}
-				catch(Exception e)
-				{
-					Manager.of(Logger.class).warning(Rule.class, e);
-				}
-				return false;
+				return evaluateDeny(this, user, context);
 			}
 		}
 		

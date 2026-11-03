@@ -90,6 +90,15 @@ public abstract class Provider extends Item<Provider.Type>
 		public abstract boolean supports(String user);
 		
 		/**
+		 * Returns true if this provider has the specified user, for instance because the user joined this provider.
+		 * <p>This is used by the rule checks (e.g. {@link Rule.AskProviders}) to know which providers have a say for a user.
+		 * It must never rely on a name or login lookup.</p>
+		 * @param user the user, may be null
+		 * @return true if this provider has the specified user
+		 */
+		public abstract boolean supports(User.Type user);
+		
+		/**
 		 * Authenticates a user based on the provided opaque credentials.
 		 * @param context the authentication credentials
 		 * @return the matching user instance or null if no user matches
@@ -128,7 +137,7 @@ public abstract class Provider extends Item<Provider.Type>
 		/**
 		 * Checks if the user passes the specified rule.
 		 * <p>This method may be called by a specific {@link Rule} that wants the explicit decision from the providers
-		 * (i.e. {@link Rule.AskProviders}).</p>
+		 * (e.g. {@link Rule.AskProviders}).</p>
 		 * @param rule the rule to evaluate, must not be null
 		 * @param user the user, must not be null
 		 * @param context the context data to check against matching policies, may be null
@@ -207,10 +216,13 @@ public abstract class Provider extends Item<Provider.Type>
 			public boolean supports(String user)
 			{
 				if( user == null ) return false;
-				User.Type u = Registry.of(User.class).get((x) -> user.equals(x.login()));
-				if( u == null ) return false;
-				Data priv = privateData(u);
-				return !priv.isEmpty();
+				return supports(Registry.of(User.class).get((x) -> user.equals(x.login())));
+			}
+			
+			public boolean supports(User.Type user)
+			{
+				if( user == null ) return false;
+				return !privateData(user).isEmpty();
 			}
 			
 			public User.Type authenticate(Data context)
