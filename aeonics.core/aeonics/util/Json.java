@@ -290,11 +290,13 @@ public class Json
 		{
 			char b = 0;
 			
-			// eat whitespaces
+			// eat whitespaces and separators: '=' acts as ':' and ';' acts as ','
+			// every character that ends an unquoted token must be consumed here or below,
+			// otherwise the unquoted token is empty and the input never advances
 			for( ; state.i < state.length ; state.i++ )
 			{
 				b = data.charAt(state.i);
-				if( b != ' ' && b != '\t' && b != '\r' && b != '\n' && b != ',' && b != ':' ) break;
+				if( b != ' ' && b != '\t' && b != '\r' && b != '\n' && b != ',' && b != ':' && b != ';' && b != '=' ) break;
 			}
 			
 			if( state.i >= state.length ) return Mode.EOF;
