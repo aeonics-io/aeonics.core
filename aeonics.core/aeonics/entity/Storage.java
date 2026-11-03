@@ -58,28 +58,35 @@ public abstract class Storage extends Item<Storage.Type>
 	 * <li>parent directory '..' are honored</li>
 	 * <li>backslashes '\\' are converted to '/'</li>
 	 * <li>blank or null is converted to ""</li>
-	 * <li>control characters are removed</li>
+	 * <li>control characters (C0, DEL and C1) are removed</li>
 	 * </ul>
+	 * <p>Control characters are removed before the path is split and resolved, so the rules hold on the result:
+	 * the normalized path never contains an empty, '.' or '..' segment nor any control character.
+	 * A '..' that would climb above the root has nothing to remove and is dropped.</p>
 	 * @param path the requested path
 	 * @return the normalized path
 	 */
 	public static String normalize(String path)
 	{
-		if( path == null || path.isBlank() ) return "";
+		if( path == null ) return "";
 		
-		String[] parts = StringUtils.split(path.replace('\\', '/'), "/");
+		StringBuilder clean = new StringBuilder(path.length());
+		for( int i = 0; i < path.length(); i++ )
+		{
+			char c = path.charAt(i);
+			if( c == '\\' ) clean.append('/');
+			else if( !Character.isISOControl(c) ) clean.append(c);
+		}
+		String cleaned = clean.toString();
+		if( cleaned.isBlank() ) return "";
+		
+		String[] parts = StringUtils.split(cleaned, "/");
 		LinkedList<String> stack = new LinkedList<>();
 		for( String p : parts )
 		{
-			if( p.equals(".") ) { continue; }
+			if( p.isEmpty() || p.equals(".") ) { continue; }
 			if( p.equals("..") ) { if( stack.size() > 0 ) stack.removeLast(); continue; }
-			StringBuilder clean = new StringBuilder();
-            for( int i = 0; i < p.length(); i++ )
-            {
-            	char c = p.charAt(i);
-            	if( c >= ' ') clean.append(c);
-            }
-			stack.add(clean.toString());
+			stack.add(p);
 		}
 		
 		StringJoiner j = new StringJoiner("/");
@@ -100,17 +107,33 @@ public abstract class Storage extends Item<Storage.Type>
 	}
 	
 	/**
-	 * Relativizes the provided path against a root path
+	 * Relativizes the provided path against a root path.
+	 * The root is only stripped when the path is the root itself or is under it on a segment boundary:
+	 * the root <code>"a"</code> applies to <code>"a/b"</code> but not to <code>"ab"</code>.
 	 * @param root the root path to relativize against
 	 * @param path the requested path
-	 * @return the normalized relativized path
+	 * @return the normalized relativized path, or the normalized path if it is not under the root
 	 */
 	public static String relativize(String root, String path)
 	{
 		String r = normalize(root);
 		String p = normalize(path);
-		if( p.startsWith(r) ) return normalize(p.substring(r.length()));
+		if( r.isEmpty() ) return p;
+		if( p.equals(r) ) return "";
+		if( p.startsWith(r + "/") ) return p.substring(r.length() + 1);
 		return p;
+	}
+	
+	/**
+	 * Returns whether or not the normalized path is the normalized directory itself or is under it on a segment boundary.
+	 * The empty directory is the root and contains every path.
+	 * @param directory the normalized directory
+	 * @param path the normalized path
+	 * @return true if the path is the directory or is under it
+	 */
+	private static boolean within(String directory, String path)
+	{
+		return directory.isEmpty() || path.equals(directory) || path.startsWith(directory + "/");
 	}
 	
 	/**
@@ -446,7 +469,7 @@ public abstract class Storage extends Item<Storage.Type>
 				Collection<String> paths = new LinkedList<String>();
 				for( String p : store.keySet() )
 				{
-					if( p.startsWith(path) )
+					if( within(path, p) )
 						paths.add(p);
 				}
 				return paths;
@@ -481,7 +504,7 @@ public abstract class Storage extends Item<Storage.Type>
 				path = normalize(path);
 				for( String p : store.keySet() )
 				{
-					if( p.startsWith(path) )
+					if( within(path, p) )
 						store.remove(p);
 				}
 			}
