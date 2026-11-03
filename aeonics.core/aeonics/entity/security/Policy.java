@@ -42,7 +42,8 @@ public abstract class Policy extends Item<Policy.Type>
 	{
 		/**
 		 * Evaluates the related rule to know if the access is denied.
-		 * A policy that denies must fail closed: a rule that cannot be evaluated (never set, deleted or failing) denies.
+		 * A policy without a rule (never set or deleted) covers nothing and does not deny; a policy that denies
+		 * must fail closed when its rule fails to evaluate.
 		 * @param user the concerned user, must not be null but may be {@link User#ANONYMOUS} or {@link User#SYSTEM}
 		 * @param context the context data to feed to the rule, may be null
 		 * @return true if the rule matches, false otherwise
@@ -83,8 +84,8 @@ public abstract class Policy extends Item<Policy.Type>
 	protected Class<? extends Policy> category() { return Policy.class; }
 	
 	/**
-	 * Evaluates the rule of a policy that denies, failing closed: a rule that was never set,
-	 * was deleted or fails to evaluate denies the access.
+	 * Evaluates the rule of a policy that denies. A policy without a rule (never set or deleted)
+	 * covers nothing and does not deny; a rule that fails to evaluate denies the access (fail closed).
 	 * @param policy the policy that denies
 	 * @param user the concerned user
 	 * @param context the context data to feed to the rule, may be null
@@ -95,7 +96,7 @@ public abstract class Policy extends Item<Policy.Type>
 		try
 		{
 			Rule.Type rule = policy.firstRelation("rule");
-			if( rule == null ) return true;
+			if( rule == null ) return false;
 			return rule.test(user, context);
 		}
 		catch(Exception e)
@@ -153,7 +154,7 @@ public abstract class Policy extends Item<Policy.Type>
 	
 	/**
 	 * A policy that validates the rule to deny access. The rule applies to everyone.
-	 * If the rule cannot be evaluated (never set, deleted or failing), the access is denied.
+	 * Without a rule (never set or deleted) the policy does not deny; if the rule fails to evaluate, the access is denied.
 	 */
 	public static class Deny extends Policy
 	{
@@ -306,7 +307,7 @@ public abstract class Policy extends Item<Policy.Type>
 	/**
 	 * A policy that validates the rule to deny access for specific target users, roles or groups.
 	 * This policy should be used in an allow-by-default approach.
-	 * If the rule cannot be evaluated (never set, deleted or failing), the access is denied to the targets.
+	 * Without a rule (never set or deleted) the policy does not deny; if the rule fails to evaluate, the access is denied to the targets.
 	 */
 	public static class TargetedDeny extends TargetedPolicy
 	{
