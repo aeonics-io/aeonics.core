@@ -242,12 +242,11 @@ public abstract class Rule extends Item<Rule.Type>
 				for( Tuple<Entity, Data> groups : user.relations("groups") )
 				{
 					if( groups.a == null ) continue;
-					Group.Type group = groups.a.cast();
-					attributes = group.valueOf("attributes");
+					attributes = groups.a.valueOf("attributes");
 					if( attributes.isMap() && attributes.equals(attribute, value) ) return true;
 					
 					// group role attributes
-					for( Tuple<Entity, Data> roles : group.relations("roles") )
+					for( Tuple<Entity, Data> roles : groups.a.relations("roles") )
 					{
 						if( roles.a == null ) continue;
 						attributes = roles.a.valueOf("attributes");
