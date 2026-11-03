@@ -120,6 +120,7 @@ public class User extends Item<User.Type>
 		/**
 		 * Checks if a user has the specified role.
 		 * The verification is performed directly or via the user group memberships.
+		 * A link to a deleted role or group is ignored.
 		 * @param role the role
 		 * @return true if the user has the role
 		 */
@@ -133,8 +134,10 @@ public class User extends Item<User.Type>
 					return true;
 			}
 			
+			// a deleted group is a leftover link: skip it
 			for( Tuple<Entity, Data> g : relations("groups") )
 			{
+				if( g.a == null ) continue;
 				for( Tuple<Entity, Data> r : g.a.relations("roles") )
 				{
 					if( role.equals(r.a) )
@@ -148,6 +151,7 @@ public class User extends Item<User.Type>
 		/**
 		 * Returns a list of role names for this user.
 		 * If a role in inherited by a group membership, it is included in the list.
+		 * A link to a deleted role or group is ignored.
 		 * The returned list is a shallow copy, modifications will not be reflected.
 		 * @return the list of role names for this user.
 		 */
@@ -155,18 +159,23 @@ public class User extends Item<User.Type>
 		{
 			HashSet<String> names = new HashSet<>();
 			
+			// a deleted role or group is a leftover link: skip it
 			for( Tuple<Entity, Data> r : relations("roles") )
-				names.add(r.a.name());
+				if( r.a != null ) names.add(r.a.name());
 			
 			for( Tuple<Entity, Data> g : relations("groups") )
+			{
+				if( g.a == null ) continue;
 				for( Tuple<Entity, Data> r : g.a.relations("roles") )
-					names.add(r.a.name());
+					if( r.a != null ) names.add(r.a.name());
+			}
 			
 			return names;
 		}
 		
 		/**
 		 * Returns a list of group names for this user.
+		 * A link to a deleted group is ignored.
 		 * The returned list is a shallow copy, modifications will not be reflected.
 		 * @return the list of group names for this user.
 		 */
@@ -174,8 +183,9 @@ public class User extends Item<User.Type>
 		{
 			HashSet<String> names = new HashSet<>();
 			
+			// a deleted group is a leftover link: skip it
 			for( Tuple<Entity, Data> g : relations("groups") )
-				names.add(g.a.name());
+				if( g.a != null ) names.add(g.a.name());
 			
 			return names;
 		}

@@ -225,36 +225,48 @@ public abstract class Rule extends Item<Rule.Type>
 				
 				String attribute = valueOf("attribute").asString();
 				Data value = valueOf("value");
-				Data attributes = user.valueOf("attributes");
 				
 				// user own attributes
-				if( attributes.isMap() && attributes.equals(attribute, value) ) return true;
+				if( matches(user.valueOf("attributes"), attribute, value) ) return true;
 				
-				// user role attributes
+				// user role attributes, a deleted role is a leftover link: skip it
 				for( Tuple<Entity, Data> roles : user.relations("roles") )
 				{
 					if( roles.a == null ) continue;
-					attributes = roles.a.valueOf("attributes");
-					if( attributes.isMap() && attributes.equals(attribute, value) ) return true;
+					if( matches(roles.a.valueOf("attributes"), attribute, value) ) return true;
 				}
 				
 				// group attributes
 				for( Tuple<Entity, Data> groups : user.relations("groups") )
 				{
 					if( groups.a == null ) continue;
-					attributes = groups.a.valueOf("attributes");
-					if( attributes.isMap() && attributes.equals(attribute, value) ) return true;
+					if( matches(groups.a.valueOf("attributes"), attribute, value) ) return true;
 					
 					// group role attributes
 					for( Tuple<Entity, Data> roles : groups.a.relations("roles") )
 					{
 						if( roles.a == null ) continue;
-						attributes = roles.a.valueOf("attributes");
-						if( attributes.isMap() && attributes.equals(attribute, value) ) return true;
+						if( matches(roles.a.valueOf("attributes"), attribute, value) ) return true;
 					}
 				}
 				
 				return false;
+			}
+			
+			/**
+			 * Checks one set of attributes.
+			 * Without an expected value, the attribute only needs to be set, whatever its value.
+			 * @param attributes the attributes of the user, a role or a group
+			 * @param attribute the attribute name
+			 * @param value the expected value, may be empty
+			 * @return true if the attribute matches
+			 */
+			private static boolean matches(Data attributes, String attribute, Data value)
+			{
+				if( attributes == null || !attributes.isMap() ) return false;
+				if( value == null || value.isEmpty() )
+					return attributes.containsKey(attribute) && !attributes.isNull(attribute);
+				return attributes.equals(attribute, value);
 			}
 		}
 		
@@ -267,14 +279,15 @@ public abstract class Rule extends Item<Rule.Type>
 		{
 			return (Template<MatchAttribute.Type>) super.template()
 				.summary("Match user attribute")
-				.description("A security rule that checks if a user attribute is equal to the specified value. The attribute may be inherited by one of the user groups or roles.")
+				.description("A security rule that checks if a user attribute is equal to the specified value. The attribute may be inherited by one of the user groups or roles. "
+					+ "When no value is specified, the rule checks that the user has the attribute set, whatever its value.")
 				.add(new Parameter("attribute")
 					.summary("Attribute name")
 					.description("The name of the user attribute to match.")
 					.format(Parameter.Format.TEXT))
 				.add(new Parameter("value")
 					.summary("Expected value")
-					.description("The expected value of the user attribute to match")
+					.description("The expected value of the user attribute to match. When empty, any value matches as long as the attribute is set.")
 					.format(Parameter.Format.TEXT))
 				;
 		}
@@ -325,6 +338,11 @@ public abstract class Rule extends Item<Rule.Type>
 		}
 	}
 	
+	/**
+	 * Delegates the decision to the identity providers that support the user (see {@link Provider.Type#supports(User.Type)}).
+	 * The rule fails if one of these providers refuses its check. When no provider supports the user, or there is no
+	 * provider at all, none has anything to say and the rule passes.
+	 */
 	public static class AskProviders extends Rule
 	{
 		public static class Type extends Rule.Type
@@ -334,7 +352,7 @@ public abstract class Rule extends Item<Rule.Type>
 				try
 				{
 					for( Provider.Type provider : Registry.of(Provider.class) )
-						if( provider.supports(user.id()) && !provider.check(this, user, data) )
+						if( provider.supports(user) && !provider.check(this, user, data) )
 							return false;
 					return true;
 				}
@@ -354,7 +372,8 @@ public abstract class Rule extends Item<Rule.Type>
 		{
 			return (Template<AskProviders.Type>) super.template()
 				.summary("Ask providers")
-				.description("Delegates the decision to all identity providers that support the user. The rule will pass only if all applicable providers allow it.")
+				.description("Delegates the decision to all identity providers that support the user. The rule fails if one of these providers refuses it. "
+					+ "When no provider supports the user, none has anything to say and the rule passes.")
 				;
 		}
 	}
@@ -370,6 +389,8 @@ public abstract class Rule extends Item<Rule.Type>
 					String pattern = valueOf("group").asString();
 					for( Tuple<Entity, Data> group : user.relations("groups") )
 					{
+						// a deleted group is a leftover link: skip it
+						if( group.a == null ) continue;
 						if( group.a.id().equals(pattern) ||
 							StringUtils.simplePathMatches(pattern, group.a.name()) )
 							return true;
@@ -411,8 +432,10 @@ public abstract class Rule extends Item<Rule.Type>
 				try
 				{
 					String pattern = valueOf("role").asString();
+					// a deleted role or group is a leftover link: skip it
 					for( Tuple<Entity, Data> role : user.relations("roles") )
 					{
+						if( role.a == null ) continue;
 						if( role.a.id().equals(pattern) ||
 							StringUtils.simplePathMatches(pattern, role.a.name()) )
 							return true;
@@ -421,8 +444,10 @@ public abstract class Rule extends Item<Rule.Type>
 					// inherited roles via group membership 
 					for( Tuple<Entity, Data> group : user.relations("groups") )
 					{
+						if( group.a == null ) continue;
 						for( Tuple<Entity, Data> role : group.a.relations("roles") )
 						{
+							if( role.a == null ) continue;
 							if( role.a.id().equals(pattern) ||
 								StringUtils.simplePathMatches(pattern, role.a.name()) )
 								return true;
