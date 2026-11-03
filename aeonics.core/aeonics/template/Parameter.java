@@ -506,9 +506,11 @@ public class Parameter implements Documented
 		public static final Predicate<String> EMAIL = StringUtils::isEmailSimple;
 		
 		/**
-		 * Rule for file name
+		 * Rule for file name: letters, digits, space, <code>-</code>, <code>_</code> and <code>.</code>.
+		 * A file name is not empty and is not one of the two directory references <code>.</code> and <code>..</code>
 		 */
-		public static final Predicate<String> FILENAME = (String value) -> StringUtils.isComposedOf(value, "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789_.-");
+		public static final Predicate<String> FILENAME = (String value) -> value != null && !value.isEmpty() && !value.equals(".") && !value.equals("..")
+			&& StringUtils.isComposedOf(value, "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ-0123456789_.");
 		
 		/**
 		 * Rule for URL

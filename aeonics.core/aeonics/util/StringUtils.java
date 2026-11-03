@@ -509,7 +509,8 @@ public class StringUtils
 	}
 	
 	/**
-	 * Checks if the input string is composed only of digits (0-9) eventually preceded by the minus sign
+	 * Checks if the input string is composed only of digits (0-9) eventually preceded by the minus sign.
+	 * At least one digit is required: a sign alone is not an integer.
 	 * @param s the input string
 	 * @return true if the string only contains digits eventually preceded by the minus sign
 	 */
@@ -520,6 +521,7 @@ public class StringUtils
 		int cp = 0;
 		int i = 0;
 		if( s.codePointAt(0) == '-' ) i++;
+		if( i >= s.length() ) return false;
 		for( ; i < s.length(); i++ )
 		{
 			cp = s.codePointAt(i);
@@ -530,7 +532,10 @@ public class StringUtils
 	}
 	
 	/**
-	 * Checks if the input string is composed only of digits (0-9) eventually preceded by the minus sign and may contain one decimal point separator
+	 * Checks if the input string is composed only of digits (0-9) eventually preceded by the minus sign and may contain one decimal point separator.
+	 * The number may be followed by an exponent, introduced by the <code>e</code> or <code>E</code> marker.
+	 * At least one digit is required before the exponent and after the exponent marker: a sign, a point
+	 * or an exponent marker alone is not a number.
 	 * @param s the input string
 	 * @return true if the string only contains digits eventually preceded by the minus sign and may contain one decimal point separator
 	 */
@@ -540,6 +545,7 @@ public class StringUtils
 		
 		boolean point = false;
 		boolean e = false;
+		boolean digit = false;
 		int cp = 0;
 		int i = 0;
 		if( s.codePointAt(0) == '-' ) i++;
@@ -548,18 +554,21 @@ public class StringUtils
 			cp = s.codePointAt(i);
 			if( cp == '.' )
 			{
-				if( point ) return false;
+				if( point || e ) return false;
 				point = true;
 			}
 			else if( cp == 'e' || cp == 'E' )
 			{
-				if( e ) return false;
+				if( e || !digit ) return false;
 				e = true;
+				digit = false;
 			}
 			else if( cp < '0' || cp > '9' )
 				return false;
+			else
+				digit = true;
 		}
-		return true;
+		return digit;
 	}
 	
 	/**
@@ -917,7 +926,9 @@ public class StringUtils
 	}
 	
 	/**
-	 * Checks if the input string seems to be a URL.
+	 * Checks if the input string seems to be an http or https URL with a host.
+	 * The authority (between <code>//</code> and the first <code>/</code>, <code>?</code> or <code>#</code>)
+	 * must contain a non empty host, eventually preceded by user information and followed by a numeric port.
 	 * It does not imply that the input is a valid URL.
 	 * @param s the input string
 	 * @return true if the string seems to be a URL
@@ -932,7 +943,18 @@ public class StringUtils
 		if( s.charAt(i++) != ':' ) return false;
 		if( s.charAt(i++) != '/' ) return false;
 		if( s.charAt(i++) != '/' ) return false;
-		if( s.charAt(i++) == '/' ) return false;
+		
+		int end = i;
+		while( end < s.length() && s.charAt(end) != '/' && s.charAt(end) != '?' && s.charAt(end) != '#' ) end++;
+		String host = s.substring(Math.max(s.lastIndexOf('@', end - 1) + 1, i), end);
+		int colon = host.indexOf(':');
+		if( colon >= 0 )
+		{
+			String port = host.substring(colon + 1);
+			if( port.length() > 0 && !isDigit(port) ) return false;
+			host = host.substring(0, colon);
+		}
+		if( host.length() == 0 ) return false;
 		
 		return isComposedOf(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~()'!*:@,;/%?#&=+");
 	}
@@ -952,7 +974,9 @@ public class StringUtils
 	public static boolean isWildcardPath(String s) { return isPath(s, true); }
 	
 	/**
-	 * Checks if the input string seems to be a routing path
+	 * Checks if the input string seems to be a routing path.
+	 * A routing path never contains a <code>..</code> segment, which a router or a file mapping would
+	 * interpret as a parent directory.
 	 * @param s the input string
 	 * @param allowWildcard allow wildcard characters too
 	 * @return true if the string seems to be a routing path
@@ -964,8 +988,14 @@ public class StringUtils
 		int cp = 0;
 		int i = 0;
 		if( allowWildcard && s.codePointAt(0) == '!' ) i = 1;
+		int segment = i;
 		for( ; i < s.length(); i++ )
 		{
+			// a segment made of exactly two dots is a parent directory reference
+			if( s.charAt(i) == '/' ) segment = i + 1;
+			else if( i == segment + 1 && s.charAt(i) == '.' && s.charAt(segment) == '.' && (i + 1 == s.length() || s.charAt(i + 1) == '/') )
+				return false;
+			
 			cp = s.codePointAt(i);
 			if( cp < '.' || cp > 'z' )
 			{
