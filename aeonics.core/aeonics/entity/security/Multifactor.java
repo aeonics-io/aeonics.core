@@ -273,18 +273,25 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 					try
 					{
 						Data info = privateData(user);
-						if( info == null || info.isEmpty() || info.asString("latest").equals(context.asString("otp")) ) return false;
+						if( info == null || info.isEmpty() ) return false;
 						
 						String otp = context.asString("otp");
 						long now = System.currentTimeMillis();
 						byte[] secret = base32Decode(info.asString("secret"));
 						
-						if( !checkAt(info.asString("algorithm"), info.asInt("period"), info.asInt("digits"), secret, otp, now) && 
-							!checkAt(info.asString("algorithm"), info.asInt("period"), info.asInt("digits"), secret, otp, now - (info.asLong("period") * 1000L)) ) return false;
+						// the time step of the matching code: the current one, or the previous one (clock tolerance)
+						long step = now / 1000L / info.asLong("period");
+						if( !checkAt(info.asString("algorithm"), info.asInt("period"), info.asInt("digits"), secret, otp, now) )
+						{
+							if( !checkAt(info.asString("algorithm"), info.asInt("period"), info.asInt("digits"), secret, otp, now - (info.asLong("period") * 1000L)) ) return false;
+							step--;
+						}
 						
-						// from here, code did match.
-						// keep the last successful match to prevent replay attacks
-						info.put("latest", otp);
+						// a code is accepted only once: with the tolerance two codes are valid at a time,
+						// so any code at or before the last accepted time step is refused (replay attacks)
+						if( !info.isEmpty("step") && step <= info.asLong("step") ) return false;
+						
+						info.put("step", step);
 						privateData(user, info);
 						
 						return true;
@@ -299,8 +306,7 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 			
 			private boolean checkAt(String algorithm, int period, int digits, byte[] secret, String otp, long time) throws Exception
 			{
-				// only the canonical form is accepted, so the replay check can compare strings
-				// ("0" + otp or "+" + otp would otherwise parse to the same code)
+				// only the canonical form is accepted ("0" + otp or "+" + otp would otherwise parse to the same code)
 				if( otp == null || otp.length() != digits || !StringUtils.isDigit(otp) ) return false;
 				int current = Integer.parseInt(otp);
 				

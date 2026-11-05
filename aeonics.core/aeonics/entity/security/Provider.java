@@ -141,7 +141,7 @@ public abstract class Provider extends Item<Provider.Type>
 		 * @param rule the rule to evaluate, must not be null
 		 * @param user the user, must not be null
 		 * @param context the context data to check against matching policies, may be null
-		 * @return true if the user is explicitly denied
+		 * @return true if the user passes the rule, false if this provider refuses it
 		 */
 		public boolean check(Rule.Type rule, User.Type user, Data context) { return true; }
 		

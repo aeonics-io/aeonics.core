@@ -339,9 +339,10 @@ public abstract class Rule extends Item<Rule.Type>
 	}
 	
 	/**
-	 * Delegates the decision to the identity providers that support the user (see {@link Provider.Type#supports(User.Type)}).
-	 * The rule fails if one of these providers refuses its check. When no provider supports the user, or there is no
-	 * provider at all, none has anything to say and the rule passes.
+	 * Delegates the decision to the active identity providers that support the user (see {@link Provider.Type#supports(User.Type)}).
+	 * The rule fails if one of these providers refuses its check. When no active provider supports the user, or there is no
+	 * provider at all, none has anything to say and the rule passes. An inactive provider is ignored: it neither supports
+	 * nor refuses.
 	 */
 	public static class AskProviders extends Rule
 	{
@@ -352,7 +353,7 @@ public abstract class Rule extends Item<Rule.Type>
 				try
 				{
 					for( Provider.Type provider : Registry.of(Provider.class) )
-						if( provider.supports(user) && !provider.check(this, user, data) )
+						if( provider.active() && provider.supports(user) && !provider.check(this, user, data) )
 							return false;
 					return true;
 				}
@@ -372,8 +373,9 @@ public abstract class Rule extends Item<Rule.Type>
 		{
 			return (Template<AskProviders.Type>) super.template()
 				.summary("Ask providers")
-				.description("Delegates the decision to all identity providers that support the user. The rule fails if one of these providers refuses it. "
-					+ "When no provider supports the user, none has anything to say and the rule passes.")
+				.description("Delegates the decision to all active identity providers that support the user. The rule fails if one of these providers refuses it. "
+					+ "When no active provider supports the user, none has anything to say and the rule passes. An inactive provider is ignored: "
+					+ "it neither supports nor refuses.")
 				;
 		}
 	}
