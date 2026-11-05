@@ -331,9 +331,11 @@ public abstract class Rule extends Item<Rule.Type>
 					.format(Parameter.Format.TEXT))
 				.add(new Parameter("wildcard")
 					.summary("Wildcard pattern")
-					.description("Whether or not the value should be applied using the wildcard path logic.")
+					.description("Whether or not the value should be applied using the wildcard path logic. When not set, the value is matched exactly.")
 					.rule(Parameter.Rule.BOOLEAN)
-					.format(Parameter.Format.BOOLEAN))
+					.format(Parameter.Format.BOOLEAN)
+					.optional(true)
+					.defaultValue(false))
 				;
 		}
 	}
