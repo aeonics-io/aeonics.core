@@ -153,7 +153,9 @@ public class Main extends Plugin
 		
 		c.declare(Plugin.class, new Parameter("path")
 			.summary("Plugins directory")
-			.description("The path to the plugins directory. This parameter must be set in the command line.")
+			.description("The path to the plugins directory. This parameter must be set in the command line. "
+				+ "The path contains only ASCII letters, digits, spaces and the characters '/', '.', '-', '_' and ':', "
+				+ "uses forward slashes (also on Windows) and contains no '..' segment.")
 			.format(Parameter.Format.TEXT)
 			.rule(Parameter.Rule.PATH)
 			.optional(false));
