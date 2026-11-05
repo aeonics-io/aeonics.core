@@ -81,7 +81,7 @@ public abstract class Security extends Manager.Type
 	 * Produces a SHA-256 digest of the target input value.
 	 * <p>This is <b>not</b> intended for password hashing. Use {@link #hash(String, String)} for passwords.</p>
 	 * <p>This is typically used for lightweight key obfuscation and spread.</p>
-	 * @param value the input text to hash
+	 * @param value the input text to hash, null is hashed as an empty input
 	 * @return the hashed value in hex format
 	 */
 	public String hash(String value) { return hash(value == null ? null : value.getBytes(StandardCharsets.ISO_8859_1)); }
@@ -90,7 +90,7 @@ public abstract class Security extends Manager.Type
 	 * Produces a SHA-256 digest of the target input value.
 	 * <p>This is <b>not</b> intended for password hashing. Use {@link #hash(String, String)} for passwords.</p>
 	 * <p>This is typically used for lightweight key obfuscation and spread.</p>
-	 * @param value the input text to hash
+	 * @param value the input bytes to hash, null is hashed as an empty input
 	 * @return the hashed value in hex format
 	 */
 	public String hash(byte[] value)
