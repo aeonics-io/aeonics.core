@@ -333,7 +333,8 @@ public abstract class Security extends Manager.Type
 	/**
 	 * Checks if the user is granted usage of the specified scope with the given context.
 	 * The final decision is <pre>!isExplicitlyDenied(user, scope, context) &amp;&amp; isExplicitlyAllowed(user, scope, context)</pre>
-	 * The {@link User#SYSTEM} is always granted without checking.
+	 * The {@link User#SYSTEM} and any user holding the {@link Role#SUPERADMIN} role (directly or through a group)
+	 * are always granted without checking: no policy, not even a matching deny, applies to them.
 	 * <p>The scope and context are not defined and can be anything, the behavior will depend on applicable {@link Policy}</p>
 	 * <p>In general, for the internal routing mechanics, the scope will be "topic" and the context will contain a {@link Message} entity.</p>
 	 * @param user the user, must not be null
@@ -355,6 +356,8 @@ public abstract class Security extends Manager.Type
 	 * An explicit deny (return true) is different from a non-explicit deny (return false) in that the former says "I am strictly against it" and the latter is more "I do not have any objections".
 	 * <p>The scope and context are not defined and can be anything, the behavior will depend on applicable {@link Policy}</p>
 	 * <p>In general, the scope will be "topic" and the context will contain a {@link Message} entity.</p>
+	 * <p>The {@link User#SYSTEM} and any user holding the {@link Role#SUPERADMIN} role (directly or through a group)
+	 * are never denied.</p>
 	 * @param user the user, must not be null
 	 * @param scope the scope of interest, must not be null
 	 * @param context the context data to check against rules and policies, may be null
@@ -389,6 +392,8 @@ public abstract class Security extends Manager.Type
 	 * An explicit allow (return true) is different from a non-explicit allow (return false) in that the former says "Yes you can" and the latter is more "I don't know".
 	 * <p>The scope and context are not defined and can be anything, the behavior will depend on applicable {@link Policy}</p>
 	 * <p>In general, the scope will be "topic" and the context will contain a {@link Message} entity.</p>
+	 * <p>The {@link User#SYSTEM} and any user holding the {@link Role#SUPERADMIN} role (directly or through a group)
+	 * are always allowed.</p>
 	 * @param user the user, must not be null
 	 * @param scope the scope of interest, must not be null
 	 * @param context the context data to check against rules and policies, may be null
