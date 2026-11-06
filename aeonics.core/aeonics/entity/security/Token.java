@@ -39,7 +39,7 @@ public class Token implements Exportable
 	 * The start of validity is now.
 	 * The token value is a {@link Security#randomHash()}.
 	 * @param user the linked user, must not be null
-	 * @param validity the validity period in ms. A value &lt;0 meand unlimited.
+	 * @param validity the validity period in ms. A validity &lt;= 0 means unlimited.
 	 * @param scope all applicable scopes
 	 */
 	public Token(User.Type user, long validity, String... scope)
@@ -56,7 +56,7 @@ public class Token implements Exportable
 	 * Creates a new token.
 	 * The token value is a {@link Security#randomHash()}.
 	 * @param user the linked user, must not be null
-	 * @param validity the validity period in ms. A value &lt;0 meand unlimited.
+	 * @param validity the validity period in ms. A validity &lt;= 0 means unlimited.
 	 * @param epoch the start of validity as a timestamp in ms
 	 * @param scope all applicable scopes
 	 */
@@ -74,7 +74,7 @@ public class Token implements Exportable
 	/**
 	 * Creates a new token.
 	 * @param user the linked user, must not be null
-	 * @param validity the validity period in ms. A value &lt;0 meand unlimited.
+	 * @param validity the validity period in ms. A validity &lt;= 0 means unlimited.
 	 * @param epoch the start of validity as a timestamp in ms
 	 * @param value the opaque token value
 	 * @param scope all applicable scopes

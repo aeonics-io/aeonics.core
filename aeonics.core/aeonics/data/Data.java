@@ -310,7 +310,9 @@ public interface Data extends Iterable<Data>
 	
 	/**
 	 * Coerces this data to a boolean.
-	 * Case invariant "true" or "yes", numeric value 0 and boolean value true all return true.
+	 * A boolean is returned as is and null is false. A number is true when it is above 0: 0 and negative numbers are false.
+	 * A string is true when it is "true" or "yes" in any case, or when it parses to a number above 0: any other string is false.
+	 * Any other value is true when its string representation parses to a number above 0.
 	 * If map or list, returns true if not empty.
 	 * @return this data as a boolean
 	 */
@@ -326,7 +328,9 @@ public interface Data extends Iterable<Data>
 	
 	/**
 	 * Coerces this data to a number.
-	 * Native numeric value, boolean as 0 or 1, null as 0, string parsed to a long or double, or the object hashCode() .
+	 * A native number is returned as is, a boolean as 1 or 0 and null as 0.
+	 * A string is parsed as a long, then as a double, and gives 0 when it is not numeric.
+	 * Any other value is parsed the same way from its string representation, and gives 0 when it is not numeric.
 	 * If map or list, returns the number of elements.
 	 * @return this data as a number
 	 */
@@ -355,7 +359,9 @@ public interface Data extends Iterable<Data>
 	
 	/**
 	 * Coerces the mapped value to a boolean.
-	 * Case invariant "true" or "yes", numeric value 0 and boolean value true all return true.
+	 * A boolean is returned as is and null is false. A number is true when it is above 0: 0 and negative numbers are false.
+	 * A string is true when it is "true" or "yes" in any case, or when it parses to a number above 0: any other string is false.
+	 * Any other value is true when its string representation parses to a number above 0.
 	 * If map or list, returns true if not empty.
 	 * @param key the key to check
 	 * @return the mapped value as a boolean
@@ -375,7 +381,9 @@ public interface Data extends Iterable<Data>
 	
 	/**
 	 * Coerces the mapped value to a number.
-	 * Native numeric value, boolean as 0 or 1, null as 0, string parsed to a long or double, or the object hashCode() .
+	 * A native number is returned as is, a boolean as 1 or 0 and null as 0.
+	 * A string is parsed as a long, then as a double, and gives 0 when it is not numeric.
+	 * Any other value is parsed the same way from its string representation, and gives 0 when it is not numeric.
 	 * If map or list, returns the number of elements.
 	 * @param key the key to check
 	 * @return the mapped value as a number
@@ -412,7 +420,9 @@ public interface Data extends Iterable<Data>
 	
 	/**
 	 * Coerces the specified element to a boolean.
-	 * Case invariant "true" or "yes", numeric value 0 and boolean value true all return true.
+	 * A boolean is returned as is and null is false. A number is true when it is above 0: 0 and negative numbers are false.
+	 * A string is true when it is "true" or "yes" in any case, or when it parses to a number above 0: any other string is false.
+	 * Any other value is true when its string representation parses to a number above 0.
 	 * If map or list, returns true if not empty.
 	 * @param index the element index
 	 * @return the specified element as a boolean
@@ -432,7 +442,9 @@ public interface Data extends Iterable<Data>
 	
 	/**
 	 * Coerces the specified element to a number.
-	 * Native numeric value, boolean as 0 or 1, null as 0, string parsed to a long or double, or the object hashCode() .
+	 * A native number is returned as is, a boolean as 1 or 0 and null as 0.
+	 * A string is parsed as a long, then as a double, and gives 0 when it is not numeric.
+	 * Any other value is parsed the same way from its string representation, and gives 0 when it is not numeric.
 	 * If map or list, returns the number of elements.
 	 * @param index the element index
 	 * @return the specified element as a number
@@ -577,20 +589,20 @@ public interface Data extends Iterable<Data>
 	public void clear();
 	
 	/**
-	 * Returns the number of element in case of map or list, or 1 for an object
-	 * @return the number of element in case of map or list, or 1 for an object
+	 * Returns the number of elements in case of map or list, the length in case of a string, or 1 for any other value (null included)
+	 * @return the number of elements in case of map or list, the length in case of a string, or 1 for any other value
 	 */
 	public int size();
 	
 	/**
-	 * Returns the number of element in case of map or list, or 1 for an object
-	 * @return the number of element in case of map or list, or 1 for an object
+	 * Returns the number of elements in case of map or list, the length in case of a string, or 1 for any other value (null included)
+	 * @return the number of elements in case of map or list, the length in case of a string, or 1 for any other value
 	 */
 	public default int size(String key) { Data a = get(key); if( a == null ) return 0; else return a.size(); }
 	
 	/**
-	 * Returns the number of element in case of map or list, or 1 for an object
-	 * @return the number of element in case of map or list, or 1 for an object
+	 * Returns the number of elements in case of map or list, the length in case of a string, or 1 for any other value (null included)
+	 * @return the number of elements in case of map or list, the length in case of a string, or 1 for any other value
 	 */
 	public default int size(int index) { Data a = get(index); if( a == null ) return 0; else return a.size(); }
 	
