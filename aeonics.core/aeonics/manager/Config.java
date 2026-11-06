@@ -105,7 +105,9 @@ public abstract class Config extends Manager.Type
 	
 	/**
 	 * Declares a new common configuration parameter for the target entity type.
-	 * Redeclaring an existing parameter does not change the current value, only the definition.
+	 * Redeclaring an existing parameter does not change the current value, only the definition. A value set before
+	 * the declaration (for instance imported from the environment or the system properties) is checked against the
+	 * definition: when it is refused, the refusal is logged with the parameter name and the default value is used.
 	 * @param type the entity type (will be sanitized).
 	 * @param parameter the parameter definition
 	 * @see #sanitize(String)
@@ -114,7 +116,9 @@ public abstract class Config extends Manager.Type
 	
 	/**
 	 * Declares a new common configuration parameter for the target entity type.
-	 * Redeclaring an existing parameter does not change the current value, only the definition.
+	 * Redeclaring an existing parameter does not change the current value, only the definition. A value set before
+	 * the declaration (for instance imported from the environment or the system properties) is checked against the
+	 * definition: when it is refused, the refusal is logged with the parameter name and the default value is used.
 	 * @param type the entity type
 	 * @param parameter the parameter definition
 	 */
