@@ -125,7 +125,8 @@ public class Parameter implements Documented
 	public <P extends Parameter> P bindable(boolean value) { bindable = value; return (P)this; }
 	
 	/**
-	 * Validates the provided value against the {@link #validator()} of this parameter
+	 * Validates the provided value against the {@link #validator()} of this parameter.
+	 * A missing value is checked as the {@link #defaultValue()}, an explicit value, empty included, is checked as given.
 	 * @param value the value to validate
 	 * @return true if the value is valid for this parameter, false otherwise
 	 */
@@ -153,7 +154,6 @@ public class Parameter implements Documented
 	private Predicate<Data> validator = (Data value) ->
 	{
 		String s = value.asString();
-		if( s.length() == 0 && defaultValue() != null ) s = defaultValue().asString(); 
 		if( s.length() == 0 && optional() ) return true;
 		if( s.length() < min() || s.length() > max() ) return false;
 		if( values().size() > 0 && !values().contains(s) ) return false;
@@ -164,7 +164,7 @@ public class Parameter implements Documented
 	/**
 	 * Returns the validator for this parameter.
 	 * <p>The default validator is checking the <code>toString()</code> representation with
-	 * regard to the {@link #defaultValue()}, {@link #optional()}, {@link #min()}, {@link #max()}, {@link #values()} and {@link #rule()}.</p>
+	 * regard to the {@link #optional()}, {@link #min()}, {@link #max()}, {@link #values()} and {@link #rule()}.</p>
 	 * <p>If you need a custom validation, then you should set one using {@link #validator(Predicate)}.</p> 
 	 * @return the validator for this parameter
 	 */
@@ -495,6 +495,11 @@ public class Parameter implements Documented
 		 * Rule for floating point number
 		 */
 		public static final Predicate<String> FLOAT = StringUtils::isFloatingPoint;
+		
+		/**
+		 * Rule for a value that is neither empty nor only white space
+		 */
+		public static final Predicate<String> NOT_BLANK = (String s) -> s != null && !s.isBlank();
 		
 		/**
 		 * Rule for routing path
