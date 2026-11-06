@@ -32,7 +32,9 @@ public interface Data extends Iterable<Data>
 	/**
 	 * Wraps the specified object in a data structure.
 	 * <p>A {@link Path} is its string form. A {@link Throwable} is a map of its <code>class</code> name
-	 * and its <code>message</code>, without the stack trace nor the cause.</p>
+	 * and its <code>message</code>, without the stack trace nor the cause. A <code>byte[]</code> is a binary
+	 * string: one character per byte, of the same value, so that encoding the string as ISO-8859-1
+	 * gives the bytes back unchanged.</p>
 	 * @param item the object to wrap
 	 * @return a data representation
 	 */
