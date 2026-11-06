@@ -147,9 +147,10 @@ public class StringUtils
 	private static WeakHashMap<Class<?>, String> c1 = new WeakHashMap<>();
 	
 	/**
-	 * Converts the provided class's simple name to lowercase
+	 * Converts the provided class's fully qualified name, as per {@link Class#getName()}, to lowercase.
+	 * For example, the class {@code aeonics.entity.security.User} gives {@code aeonics.entity.security.user}.
 	 * @param clazz the class instance
-	 * @return the lower case class name
+	 * @return the lower case fully qualified class name, or an empty string if the class is null
 	 */
 	public static String toLowerCase(Class<?> clazz)
 	{
