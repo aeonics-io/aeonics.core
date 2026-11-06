@@ -204,7 +204,7 @@ public abstract class Config extends Manager.Type
 	 */
 	public Data get(String key)
 	{
-		if( key == null || key.isBlank() ) return null;
+		if( key == null || key.isBlank() ) return Data.empty();
 		
 		Tuple<String, String> name = explodeName(key);
 		

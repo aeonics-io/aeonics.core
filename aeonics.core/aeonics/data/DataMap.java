@@ -22,7 +22,10 @@ public class DataMap implements Data
 		if( map == null || map.isEmpty() ) return;
 		
 		for( Map.Entry<?,?> entry : map.entrySet() )
-			source.put(entry.getKey() == null ? null : entry.getKey().toString(), Data.of(entry.getValue()));
+		{
+			if( entry.getKey() == null ) throw new IllegalArgumentException("Invalid null key");
+			source.put(entry.getKey().toString(), Data.of(entry.getValue()));
+		}
 	}
 	
 	public Iterator<Data> iterator() { return source.values().iterator(); }
@@ -61,7 +64,12 @@ public class DataMap implements Data
 		}
 		return this;
 	}
-	public Data put(String key, Object value) { if( value instanceof Data ) source.put(key, (Data)value); else source.put(key, Data.of(value)); return this; }
+	public Data put(String key, Object value)
+	{
+		if( key == null ) throw new IllegalArgumentException("Invalid null key");
+		if( value instanceof Data ) source.put(key, (Data)value); else source.put(key, Data.of(value));
+		return this;
+	}
 	public Data set(int index, Object value) { return put("" + index, value); }
 	public Data set(Object value) { return put("", value); }
 	

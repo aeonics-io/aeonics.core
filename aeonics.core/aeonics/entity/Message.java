@@ -17,6 +17,8 @@ import aeonics.util.Exportable;
  * <li>{@link #connection()}: the optional linked connection. This is usually set in a request/response flow.</li>
  * <li>{@link #metadata()}: any metadata related to this message in the form of key/value.</li>
  * </ul>
+ * <p>When a {@link Step} has several steps linked to one output channel, each linked step receives
+ * its own copy of the content and metadata: one branch never changes what another branch receives.</p>
  */
 public class Message implements Exportable
 {
@@ -128,7 +130,7 @@ public class Message implements Exportable
 	{
 		this(copy.key());
 		user(copy.user());
-		connection(connection());
+		connection(copy.connection());
 		content(copy.content().clone());
 		copy.metadata().cloneTo(metadata());
 	}
@@ -140,15 +142,18 @@ public class Message implements Exportable
 	private Message(Data export)
 	{
 		this(export.asString("key"));
+		if( !export.isMap("metadata") ) throw new IllegalArgumentException("Invalid message: the metadata is missing");
 		user(export.isNull("user") ? null : export.asString("user"));
-		content(export.get("content"));
+		content(export.get("content").clone());
 		export.get("metadata").cloneTo(metadata());
 	}
 	
 	/**
-	 * Returns a message instance from its exported data representation
+	 * Returns a message instance from its exported data representation.
+	 * The message holds a copy of the content and metadata: changing one does not change the other.
 	 * @param data the exported message representation 
 	 * @return a message instance
+	 * @throws IllegalArgumentException if the representation has no metadata map
 	 */
 	public static Message of(Data data) { return new Message(data); }
 	
@@ -162,6 +167,7 @@ public class Message implements Exportable
 	/**
 	 * Exports this message to a data representation.
 	 * <p>Since the active connection cannot be represented as data, it will be omited.</p>
+	 * <p>The representation holds a copy of the content and metadata: changing one does not change the other.</p>
 	 * @return a data representation of this message
 	 */
 	public Data export()
@@ -169,8 +175,8 @@ public class Message implements Exportable
 		return Data.map()
 			.put("key", key())
 			.put("user", user())
-			.put("content", content())
-			.put("metadata", metadata());
+			.put("content", content().clone())
+			.put("metadata", metadata().clone());
 	}
 
 	@Override

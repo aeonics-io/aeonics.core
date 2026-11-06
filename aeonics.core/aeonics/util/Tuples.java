@@ -1,9 +1,13 @@
 package aeonics.util;
 
+import java.util.Objects;
+
 /**
  * This collection of classes that can group different Objects together.
  * It is useful when you need to return multiple values from a method, or when you need
  * a final variable but still change the value from within a lambda scope.
+ * <p>Equality and the hash code follow the current values: do not change a value while the
+ * wrapper is held in a hash based collection.</p>
  */
 public class Tuples 
 {
@@ -36,10 +40,13 @@ public class Tuples
 			if( obj instanceof Single )
 			{
 				Single<?> t = (Single<?>)obj;
-				return ((a == null && t.a == null) || a.equals(t.a));
+				return Objects.equals(a, t.a);
 			}
 			else return false;
 		}
+		
+		@Override
+		public int hashCode() { return Objects.hash(a); }
 		
 		/**
 		 * Creates a new one-value wrapper
@@ -87,10 +94,13 @@ public class Tuples
 			if( obj instanceof Tuple )
 			{
 				Tuple<?, ?> t = (Tuple<?, ?>) obj;
-				return ((a == null && t.a == null) || a.equals(t.a)) && ((b == null && t.b == null) || b.equals(t.b));
+				return Objects.equals(a, t.a) && Objects.equals(b, t.b);
 			}
 			else return false;
 		}
+		
+		@Override
+		public int hashCode() { return Objects.hash(a, b); }
 		
 		/**
 		 * Creates a new two-value wrapper
@@ -147,10 +157,13 @@ public class Tuples
 			if( obj instanceof Triple )
 			{
 				Triple<?, ?, ?> t = (Triple<?, ?, ?>) obj;
-				return ((a == null && t.a == null) || a.equals(t.a)) && ((b == null && t.b == null) || b.equals(t.b)) && ((c == null && t.c == null) || c.equals(t.c));
+				return Objects.equals(a, t.a) && Objects.equals(b, t.b) && Objects.equals(c, t.c);
 			}
 			else return false;
 		}
+		
+		@Override
+		public int hashCode() { return Objects.hash(a, b, c); }
 		
 		/**
 		 * Creates a new three-value wrapper
@@ -216,10 +229,13 @@ public class Tuples
 			if( obj instanceof Quadruple )
 			{
 				Quadruple<?, ?, ?, ?> t = (Quadruple<?, ?, ?, ?>) obj;
-				return ((a == null && t.a == null) || a.equals(t.a)) && ((b == null && t.b == null) || b.equals(t.b)) && ((c == null && t.c == null) || c.equals(t.c)) && ((d == null && t.d == null) || d.equals(t.d));
+				return Objects.equals(a, t.a) && Objects.equals(b, t.b) && Objects.equals(c, t.c) && Objects.equals(d, t.d);
 			}
 			else return false;
 		}
+		
+		@Override
+		public int hashCode() { return Objects.hash(a, b, c, d); }
 		
 		/**
 		 * Creates a new four-value wrapper

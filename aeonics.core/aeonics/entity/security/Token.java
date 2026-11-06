@@ -164,16 +164,23 @@ public class Token implements Exportable
 	 * Returns the end of validity of this token as a timestamp in ms
 	 * @return the end of validity of this token as a timestamp in ms
 	 */
-	public long notAfter() { return validity <= 0 ? Long.MAX_VALUE : epoch + validity; }
+	public long notAfter()
+	{
+		if( validity <= 0 ) return Long.MAX_VALUE;
+		long end = epoch + validity;
+		// saturates instead of overflowing for a very long validity
+		return end < epoch ? Long.MAX_VALUE : end;
+	}
 	
 	/**
-	 * Returns whether or not this token is valid at the current moment in time
+	 * Returns whether or not this token is valid at the current moment in time:
+	 * from {@link #notBefore()} included until {@link #notAfter()} excluded.
 	 * @return true if this token is valid at the current moment in time
 	 */
 	public boolean isValid()
 	{
-		if( validity <= 0 ) return true;
-		return (epoch + validity) > System.currentTimeMillis();
+		long now = System.currentTimeMillis();
+		return now >= notBefore() && now < notAfter();
 	}
 	
 	/**

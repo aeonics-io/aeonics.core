@@ -344,7 +344,7 @@ public abstract class Rule extends Item<Rule.Type>
 	 * Delegates the decision to the active identity providers that support the user (see {@link Provider.Type#supports(User.Type)}).
 	 * The rule fails if one of these providers refuses its check. When no active provider supports the user, or there is no
 	 * provider at all, none has anything to say and the rule passes. An inactive provider is ignored: it neither supports
-	 * nor refuses.
+	 * nor refuses. A null user fails the rule.
 	 */
 	public static class AskProviders extends Rule
 	{
@@ -352,6 +352,7 @@ public abstract class Rule extends Item<Rule.Type>
 		{
 			public boolean test(User.Type user, Data data)
 			{
+				if( user == null ) return false;
 				try
 				{
 					for( Provider.Type provider : Registry.of(Provider.class) )

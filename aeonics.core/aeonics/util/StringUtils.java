@@ -3,7 +3,7 @@ package aeonics.util;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.Locale;
-import java.util.WeakHashMap;
+import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
@@ -22,6 +22,7 @@ public class StringUtils
 	 * Splits the input string at the specified delimiter.
 	 * This method is similar to <code>String.split()</code> but does not use regex.
 	 * Any empty trailing parts are removed from the returning array.
+	 * A null or empty delimiter never matches: the input is the only part.
 	 * @param input the input string
 	 * @param delimiter the delimiter
 	 * @return the sliced string parts
@@ -31,7 +32,7 @@ public class StringUtils
 		ArrayList<String> parts = new ArrayList<>();
 		
 		int i = 0, mark = 0;
-		while( (i = input.indexOf(delimiter, mark)) != -1 )
+		while( delimiter != null && !delimiter.isEmpty() && (i = input.indexOf(delimiter, mark)) != -1 )
 		{
 			parts.add(input.substring(mark, i));
 			mark = i+delimiter.length();
@@ -105,6 +106,7 @@ public class StringUtils
 	/**
 	 * Performs a substitution of all <code>{{name}}</code> tokens in the original text with the provided values.
 	 * If some tokens do not have a matching value, they are replaced by an empty string.
+	 * Text that is not a complete token, such as an unclosed <code>{{</code>, is kept as is.
 	 * The normalizer receives both the value and the token name, allowing different processing based on the token.
 	 * @param text the original text
 	 * @param values the values to substitute
@@ -123,11 +125,12 @@ public class StringUtils
 		{
 			b.append(text, mark, i);
 
-			mark = i+2;
+			mark = i;
 			i = text.indexOf("}}", i+2);
+			// an unclosed token is kept as is
 			if( i < 0 ) break;
 
-			String name = text.substring(mark, i);
+			String name = text.substring(mark+2, i);
 			if( values.containsKey(name) )
 			{
 				try { b.append(normalizer.apply(values.asString(name), name)); }
@@ -142,9 +145,12 @@ public class StringUtils
 	}
 	
 	/**
-	 * The Class<?> cache for toLowerCase
+	 * The Class<?> cache for toLowerCase: thread safe, and the entry goes with the class
 	 */
-	private static WeakHashMap<Class<?>, String> c1 = new WeakHashMap<>();
+	private static final ClassValue<String> c1 = new ClassValue<String>()
+	{
+		protected String computeValue(Class<?> c) { return c.getName().toLowerCase(Locale.ROOT); }
+	};
 	
 	/**
 	 * Converts the provided class's fully qualified name, as per {@link Class#getName()}, to lowercase.
@@ -155,13 +161,8 @@ public class StringUtils
 	public static String toLowerCase(Class<?> clazz)
 	{
 		if( clazz == null ) return "";
-		return c1.computeIfAbsent(clazz, (c) -> c.getName().toLowerCase(Locale.ROOT));
+		return c1.get(clazz);
 	}
-	
-	/**
-	 * The String cache for toLowerCase
-	 */
-	private static WeakHashMap<String, String> c2 = new WeakHashMap<>();
 	
 	/**
 	 * Converts the provided string to lowercase
@@ -171,7 +172,7 @@ public class StringUtils
 	public static String toLowerCase(String string)
 	{
 		if( string == null || string.isEmpty() ) return "";
-		return c2.computeIfAbsent(string, (s) -> s.toLowerCase(Locale.ROOT));
+		return string.toLowerCase(Locale.ROOT);
 	}
 	
 	/**
@@ -415,20 +416,17 @@ public class StringUtils
 	}
 	
 	/**
-	 * Remove characters from the end of the input string
+	 * Remove characters from the end of the input string.
+	 * Removing more characters than there are leaves an empty string.
 	 * @param s the input string
 	 * @param i the number of chars remove (positive or negative yields the same result)
-	 * @return the truncated string
+	 * @return the truncated string, or null if the input is null
 	 */
 	public static String truncate(String s, int i)
 	{
 		if( s == null ) return null;
-		if( i >= 0 ) return s.substring(i >= s.length() ? s.length() - 1 : i);
-		else
-		{
-			i = s.length() + i;
-			return s.substring(0, i < 0 ? 0 : i);
-		}
+		long keep = (long) s.length() - Math.abs((long) i);
+		return s.substring(0, keep < 0 ? 0 : (int) keep);
 	}
 	
 	/**
@@ -453,11 +451,11 @@ public class StringUtils
 	 * Checks if the input string is composed only of the provided characters
 	 * @param s the input string
 	 * @param characters list of characters
-	 * @return true if the string is composed only of the specified characters
+	 * @return true if the string is composed only of the specified characters, false if the string is null
 	 */
 	public static boolean isComposedOf(String s, String characters)
 	{
-		if( characters == null || characters.length() == 0 ) return false;
+		if( s == null || characters == null || characters.length() == 0 ) return false;
 		
 		int ca = 0;
 		int cb = 0;
@@ -876,7 +874,9 @@ public class StringUtils
 	
 	/**
 	 * Checks if the input string seems to be an email address.
-	 * It does not imply that the input is a valid email address.
+	 * It does not imply that the input is a valid email address: the check is loose by design.
+	 * For instance a domain with a dash and no dot (<code>a@b-c</code>) or a domain starting
+	 * with a dot (<code>a@.com</code>) is accepted.
 	 * @param s the input string
 	 * @return true if the string seems to be an email address
 	 */
@@ -930,7 +930,8 @@ public class StringUtils
 	 * Checks if the input string seems to be an http or https URL with a host.
 	 * The authority (between <code>//</code> and the first <code>/</code>, <code>?</code> or <code>#</code>)
 	 * must contain a non empty host, eventually preceded by user information and followed by a numeric port.
-	 * It does not imply that the input is a valid URL.
+	 * It does not imply that the input is a valid URL, and some valid URLs are refused: an IPv6 literal host
+	 * (<code>http://[::1]/</code>) and any URL shorter than 10 characters (<code>http://a</code>).
 	 * @param s the input string
 	 * @return true if the string seems to be a URL
 	 */
@@ -1167,12 +1168,21 @@ public class StringUtils
 		
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		byte[] tmp = new byte[1024];
-		while( !inflater.finished() )
+		try
 		{
-		    int n = inflater.inflate(tmp);
-		    out.write(tmp, 0, n);
+			while( !inflater.finished() )
+			{
+				int n = inflater.inflate(tmp);
+				// empty or truncated input: no more data will come
+				if( n == 0 && !inflater.finished() && (inflater.needsInput() || inflater.needsDictionary()) )
+					throw new DataFormatException("Incomplete deflate data");
+				out.write(tmp, 0, n);
+			}
 		}
-		inflater.end();
+		finally
+		{
+			inflater.end();
+		}
 		
 		return out.toString("UTF-8");
 	}
