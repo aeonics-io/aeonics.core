@@ -21,7 +21,8 @@ public class StringUtils
 	/**
 	 * Splits the input string at the specified delimiter.
 	 * This method is similar to <code>String.split()</code> but does not use regex.
-	 * Any empty trailing parts are removed from the returning array.
+	 * Inner and leading empty parts are kept, any empty trailing parts are removed from the returning array
+	 * (so an empty input gives no part at all).
 	 * A null or empty delimiter never matches: the input is the only part.
 	 * @param input the input string
 	 * @param delimiter the delimiter
@@ -40,9 +41,8 @@ public class StringUtils
 		parts.add(input.substring(mark));
 		
 		// remove trailing empty values to mimick String.split()
-		for( i = parts.size()-1; i >= 0; i-- )
-			if( parts.get(i).isEmpty() )
-				parts.remove(i);
+		for( i = parts.size()-1; i >= 0 && parts.get(i).isEmpty(); i-- )
+			parts.remove(i);
 		
 		return parts.toArray(new String[0]);
 	}
