@@ -116,8 +116,9 @@ public class Scheduled extends Origin
 					.template()
 					.create()
 					.task(Task.of(instance.name(), (time) -> { ((Scheduled.Type)instance).runTask(time); }))
-					.start(ZonedDateTime.now().withNano(0))
-					.rule(instance.valueOf("rule").asString());
+					.start(ZonedDateTime.now().withNano(0));
+				// the cron exists even when the rule is refused, so that a later update can set a valid one
+				((Scheduled.Type)instance).cron.rule(instance.valueOf("rule").asString());
 					
 				if( Manager.of(Lifecycle.class).phase() == Lifecycle.Phase.RUN )
 					((Scheduled.Type)instance).start();
