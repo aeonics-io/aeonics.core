@@ -117,16 +117,16 @@ public class Scheduled extends Origin
 					.create()
 					.task(Task.of(instance.name(), (time) -> { ((Scheduled.Type)instance).runTask(time); }))
 					.start(ZonedDateTime.now().withNano(0))
-					.rule(data.asString("rule"));
+					.rule(instance.valueOf("rule").asString());
 					
 				if( Manager.of(Lifecycle.class).phase() == Lifecycle.Phase.RUN )
 					((Scheduled.Type)instance).start();
 			})
 			.onUpdate((data, instance) -> 
 			{
-				if( data.containsKey("rule") )
+				if( data.get("parameters").containsKey("rule") )
 				{
-					((Scheduled.Type)instance).cron.rule(data.asString("rule"));
+					((Scheduled.Type)instance).cron.rule(instance.valueOf("rule").asString());
 					if( Manager.of(Lifecycle.class).phase() == Lifecycle.Phase.RUN )
 						Manager.of(Scheduler.class).refresh();
 				}

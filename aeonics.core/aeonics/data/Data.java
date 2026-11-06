@@ -30,7 +30,9 @@ public interface Data extends Iterable<Data>
 	// ==========================
 	
 	/**
-	 * Wraps the specified object in a data structure
+	 * Wraps the specified object in a data structure.
+	 * <p>A {@link Path} is its string form. A {@link Throwable} is a map of its <code>class</code> name
+	 * and its <code>message</code>, without the stack trace nor the cause.</p>
 	 * @param item the object to wrap
 	 * @return a data representation
 	 */
@@ -39,9 +41,9 @@ public interface Data extends Iterable<Data>
 		if( item instanceof Data )
 			return (Data) item;
 		if( item instanceof Throwable )
-			return new DataObject(item);
+			return Data.map().put("class", item.getClass().getName()).put("message", ((Throwable)item).getMessage());
 		if( item instanceof Path )
-			return new DataObject(item);
+			return new DataObject(item.toString());
 		if( item instanceof byte[] )
 			return new DataObject(new String((byte[])item, StandardCharsets.ISO_8859_1));
 		if( item instanceof char[] )
@@ -589,20 +591,23 @@ public interface Data extends Iterable<Data>
 	public void clear();
 	
 	/**
-	 * Returns the number of elements in case of map or list, the length in case of a string, or 1 for any other value (null included)
-	 * @return the number of elements in case of map or list, the length in case of a string, or 1 for any other value
+	 * Returns the number of elements in case of map or list, the length in case of a string, 0 when {@link #isNull()} is true
+	 * (a null value, a missing key or index), or 1 for any other value
+	 * @return the number of elements in case of map or list, the length in case of a string, 0 for null, or 1 for any other value
 	 */
 	public int size();
 	
 	/**
-	 * Returns the number of elements in case of map or list, the length in case of a string, or 1 for any other value (null included)
-	 * @return the number of elements in case of map or list, the length in case of a string, or 1 for any other value
+	 * Returns the number of elements in case of map or list, the length in case of a string, 0 when {@link #isNull()} is true
+	 * (a null value, a missing key or index), or 1 for any other value
+	 * @return the number of elements in case of map or list, the length in case of a string, 0 for null, or 1 for any other value
 	 */
 	public default int size(String key) { Data a = get(key); if( a == null ) return 0; else return a.size(); }
 	
 	/**
-	 * Returns the number of elements in case of map or list, the length in case of a string, or 1 for any other value (null included)
-	 * @return the number of elements in case of map or list, the length in case of a string, or 1 for any other value
+	 * Returns the number of elements in case of map or list, the length in case of a string, 0 when {@link #isNull()} is true
+	 * (a null value, a missing key or index), or 1 for any other value
+	 * @return the number of elements in case of map or list, the length in case of a string, 0 for null, or 1 for any other value
 	 */
 	public default int size(int index) { Data a = get(index); if( a == null ) return 0; else return a.size(); }
 	
@@ -755,7 +760,8 @@ public interface Data extends Iterable<Data>
 	 * then fetch the <code>bar</code> object from it,
 	 * then return if the <code>key</code> exists.</p>
 	 * 
-	 * <p>If this data object is not a list or a map, or if the key does not map to a value, then this method returns false.</p>
+	 * <p>If this data object is not a list or a map, or if the key does not map to a value, then this method returns false.
+	 * The empty key is this data object itself.</p>
 	 * @param key the nested key
 	 * @return true if this data object contains the specified nested key
 	 * @see #containsKey(String)
@@ -763,6 +769,7 @@ public interface Data extends Iterable<Data>
 	public default boolean containsKeyNested(String key)
 	{
 		if( key == null || (!isMap() && !isList()) ) return false;
+		if( key.isEmpty() ) return true;
 		
 		String[] parts = nestedSplitter.split(key);
 		Data root = this;

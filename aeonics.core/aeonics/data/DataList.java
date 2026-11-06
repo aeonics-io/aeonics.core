@@ -109,7 +109,11 @@ public class DataList implements Data
 	public boolean is(Class<?> type) { return false; }
 	public boolean isEmpty() { return source.isEmpty(); }
 	
-	public Data get(String key) { return this.get(Integer.parseInt(key)); }
+	public Data get(String key)
+	{
+		try { return this.get(Integer.parseInt(key)); }
+		catch(NumberFormatException e) { return Data.empty(); }
+	}
 	public Data get(int index) { if( index < 0 || index >= source.size() ) return Data.of(null); return source.get(index); }
 	@SuppressWarnings("unchecked")
 	public <T> T get() { return (T) this; }
@@ -162,8 +166,9 @@ public class DataList implements Data
 		if( value == this ) return true;
 		if( value instanceof DataList )
 			value = ((DataList)value).source;
+		// a list is never equal to a map or a scalar
 		else if( value instanceof Data )
-			value = ((Data)value).get();
+			return false;
 		
 		if( value == this.source ) return true;
 		if( value == null ) return false;

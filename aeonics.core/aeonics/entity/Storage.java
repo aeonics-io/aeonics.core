@@ -456,7 +456,10 @@ public abstract class Storage extends Item<Storage.Type>
 			
 			public boolean containsPath(String path)
 			{
-				path = normalize(path) + "/";
+				path = normalize(path);
+				// the root directory always exists
+				if( path.isEmpty() ) return true;
+				path = path + "/";
 				for( String p : store.keySet() )
 					if( p.startsWith(path) )
 						return true;

@@ -268,7 +268,7 @@ public class Parameter implements Documented
 					catch(Exception e) { matcher.appendReplacement(sb, ""); }
 					break;
 				case "secret":
-					try { matcher.appendReplacement(sb, Matcher.quoteReplacement(Objects.requireNonNullElse(Manager.of(Vault.class).get(name).toString(), ""))); }
+					try { matcher.appendReplacement(sb, Matcher.quoteReplacement(Objects.requireNonNullElse(Manager.of(Vault.class).get(name).asString(), ""))); }
 					catch(Exception e) { matcher.appendReplacement(sb, ""); }
 					break;
 				case "translate":
@@ -365,7 +365,12 @@ public class Parameter implements Documented
 	 * @param values the acceptable values
 	 * @return this
 	 */
-	public Parameter values(String... values) { for( String v : values ) this.values.add(v); return this; }
+	public Parameter values(String... values)
+	{
+		this.values.clear();
+		if( values != null ) for( String v : values ) this.values.add(v);
+		return this;
+	}
 
 	/**
 	 * Specific validation rule
@@ -383,11 +388,17 @@ public class Parameter implements Documented
 	 */
 	public Parameter rule(Predicate<String> value) { this.rule = value; return this; }
 	/**
-	 * Sets the validation rule for this parameter as the specified character list 
+	 * Sets the validation rule for this parameter as the specified character list.
+	 * A null or empty character list means no rule.
 	 * @param value the list of allowed characters
 	 * @return this
 	 */
-	public Parameter rule(String value) { this.rule = (String input) -> { return StringUtils.isComposedOf(input, value); }; return this; }
+	public Parameter rule(String value)
+	{
+		if( value == null || value.isEmpty() ) this.rule = null;
+		else this.rule = (String input) -> { return StringUtils.isComposedOf(input, value); };
+		return this;
+	}
 
 	@Override
 	public Data export()

@@ -324,6 +324,7 @@ public abstract class Step extends Item<Step.Type>
 			}
 			if( !match ) throw new IllegalArgumentException("Invalid output name: " + output);
 			
+			match = false;
 			for( Channel c : next.template().<Step.Template>cast().inputs() )
 			{
 				if( c.name().equals(input) )
@@ -413,6 +414,9 @@ public abstract class Step extends Item<Step.Type>
 		 *
 		 * <p>The method handles special cases for destination steps (which cannot emit to channels other
 		 * than "error" or "ignore").</p>
+		 * 
+		 * <p>When several steps are linked to the output channel, each one receives its own copy of the
+		 * message content and metadata, so that one branch cannot change what another branch receives.</p>
 		 *
 		 * @param message The {@link Message} to emit to the specified output channel.
 		 * @param output  The name of the output channel where the message should be routed.
@@ -449,7 +453,7 @@ public abstract class Step extends Item<Step.Type>
 			boolean clone = links.size() > 1;
 			links.forEach(link ->
 			{
-				Task<Task<Void>> next = doEmit(clone ? message.clone() : message, output, link.a.cast(), output);
+				Task<Task<Void>> next = doEmit(clone ? message.clone() : message, output, link.a.cast(), link.b.asString("input"));
 				status.add(next.link(n -> n));
 			});
 			
@@ -527,6 +531,11 @@ public abstract class Step extends Item<Step.Type>
 				// unsupported other step type
 				message.metadata().put("error", new IllegalStateException("Invalid step type: " + this.getClass().getName()));
 				return emit(message, "error");
+			}
+			finally
+			{
+				// release the message bound to this thread: the pooled thread runs other work after
+				context(null);
 			}
 		}
 		
@@ -612,7 +621,8 @@ public abstract class Step extends Item<Step.Type>
 		}
 		
 		/**
-		 * Forwards the message to all links and collects the pending tasks
+		 * Forwards the message to all links and collects the pending tasks.
+		 * When there are several links, each one receives its own copy of the message.
 		 * @param message the message
 		 * @param links all links
 		 * @param nexts the list of tasks to append to
@@ -826,9 +836,13 @@ public abstract class Step extends Item<Step.Type>
 			public <T extends Origin.Type> T stop(Runnable stopper) { this.stop = stopper; return (T) this; }
 			
 			/**
-			 * Calls {@link #stop()}
+			 * Calls {@link #stop()}, then removes the references to this step from the flows and the other steps
 			 */
-			public void close() { stop(); }
+			public void close()
+			{
+				stop();
+				super.close();
+			}
 		}
 		
 		// ====================

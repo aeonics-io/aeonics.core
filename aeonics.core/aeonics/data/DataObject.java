@@ -39,7 +39,7 @@ public class DataObject implements Data
 	public boolean containsKey(String key) { return false; }
 	
 	public void clear() { this.source = null; }
-	public int size() { return isString() ? ((String)source).length() : 1; }
+	public int size() { return isNull() ? 0 : isString() ? ((String)source).length() : 1; }
 	public Data remove(String key) { throw new RuntimeException("This element is not a container"); }
 	public Data remove(int index) { throw new RuntimeException("This element is not a container"); }
 	public Data remove(Data item) { throw new RuntimeException("This element is not a container"); }
@@ -86,6 +86,8 @@ public class DataObject implements Data
 	public void toString(StringBuilder buffer)
 	{
 		if( source == null ) buffer.append("null");
+		// NaN and the infinities are not permitted in JSON
+		else if( (source instanceof Double && !Double.isFinite((Double)source)) || (source instanceof Float && !Float.isFinite((Float)source)) ) buffer.append("null");
 		else if( source instanceof Number )
 		{
 			// detect if integral number. if yes, print it as a long, else print as double

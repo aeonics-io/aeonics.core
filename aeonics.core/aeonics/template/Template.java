@@ -494,14 +494,18 @@ public class Template<T extends Entity> implements Documented
 		// force the instance in the registry
 		Registry.add(instance);
 		
-		// set the temporary instance for the callback
+		// set the temporary instance for the callback, and restore the previous one after (nested calls)
+		T previous = current.get();
 		current.set(instance);
 		
 		// trigger the generic callback
 		try { onCreate.trigger(data); }
 		catch(Exception e) { Manager.of(Logger.class).warning(Template.class, e); }
-		
-		current.set(null);
+		finally
+		{
+			if( previous == null ) current.remove();
+			else current.set(previous);
+		}
 		
 		// trigger the instance specific callback
 		instance.onCreate().trigger(data);
@@ -615,14 +619,18 @@ public class Template<T extends Entity> implements Documented
 				instance.addUncheckedRelation(link.getKey().name(), one.asString("id"), one);
 		}
 
-		// set the temporary instance for the callback
+		// set the temporary instance for the callback, and restore the previous one after (nested calls)
+		T previous = current.get();
 		current.set(instance);
 		
 		// trigger the generic callback
 		try { onUpdate.trigger(data); }
 		catch(Exception e) { Manager.of(Logger.class).warning(Template.class, e); }
-		
-		current.set(null);
+		finally
+		{
+			if( previous == null ) current.remove();
+			else current.set(previous);
+		}
 		
 		// trigger the instance specific callback
 		instance.onUpdate().trigger(data);

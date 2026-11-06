@@ -1,6 +1,8 @@
 package aeonics.entity.security;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.function.Supplier;
 
 import aeonics.data.Data;
@@ -39,22 +41,24 @@ public abstract class Provider extends Item<Provider.Type>
 		
 		/**
 		 * Fetch private data related to the provided user.
-		 * <p>If there is no data associated with this user, this method returns an empty data object.</p>
+		 * <p>If there is no data associated with this user, this method returns an empty data object.
+		 * An error is never taken for "no data": when the private data cannot be read, this method throws.</p>
 		 * @param user the target user
 		 * @return the private data related to the provided user
+		 * @throws SecurityException if the private data cannot be read
 		 */
 		protected final Data privateData(User.Type user)
 		{
+			if( user == null ) return Data.map();
 			try
 			{
-				if( user == null ) return Data.map();
 				Data data = Manager.of(Vault.class).get(Manager.of(Security.class).hash(id() + "." + user.id()), key);
 				if( data.isEmpty() ) return data;
 				return Json.decode(data.asString());
 			}
 			catch(Exception e)
 			{
-				return Data.map();
+				throw new SecurityException("Private data unavailable", e);
 			}
 		}
 		
@@ -100,6 +104,8 @@ public abstract class Provider extends Item<Provider.Type>
 		
 		/**
 		 * Authenticates a user based on the provided opaque credentials.
+		 * <p>An implementation fails closed: it returns null when this provider is not {@link #active()},
+		 * or when the matching user is not {@link User.Type#active()}, whoever the caller is.</p>
 		 * @param context the authentication credentials
 		 * @return the matching user instance or null if no user matches
 		 */
@@ -227,20 +233,27 @@ public abstract class Provider extends Item<Provider.Type>
 			
 			public User.Type authenticate(Data context)
 			{
+				if( !active() ) return null;
 				if( context == null || !context.isMap() || !context.containsKey("username") || !context.containsKey("password") ) return null;
 				User.Type user = Registry.of(User.class).get((u) -> context.asString("username").equals(u.login()));
 
-				if( user == null ) return null;
+				if( user == null || !user.active() ) return null;
 				Data priv = privateData(user);
 				if( priv.isEmpty() ) return null;
 				
 				String hash = Manager.of(Security.class).hash(context.asString("password"), priv.asString("salt"));
-				if( hash.equals(priv.asString("password")) ) return user;
+				// constant time comparison
+				if( MessageDigest.isEqual(hash.getBytes(StandardCharsets.UTF_8), priv.asString("password").getBytes(StandardCharsets.UTF_8)) ) return user;
 				else return null;
 			}
 			
 			public User.Type populate(String user_id) { return null; }
 			
+			/**
+			 * Joins this provider with a <code>username</code> and either a <code>password</code>, checked against the
+			 * complexity policy, or a <code>hash</code> and <code>salt</code> that are stored as given: only a trusted
+			 * caller passes those. A join without credentials is refused, and so is a new user whose login already exists.
+			 */
 			public synchronized User.Type join(Data context, User.Type existing)
 			{
 				if( context == null || !context.isMap() || !context.containsKey("username") ) return null;
@@ -261,16 +274,19 @@ public abstract class Provider extends Item<Provider.Type>
 				}
 				else if( context.containsKey("hash") && context.containsKey("salt") )
 				{
+					// the hash and salt are stored as given
 					priv.put("salt", context.get("salt"));
 					priv.put("password", context.get("hash"));
 				}
-				
-				// check for clash
-				if( existing == null )
+				else
 				{
-					User.Type user = Registry.of(User.class).get((u) -> context.asString("username").equals(u.login()));
-					if( user != null ) existing = user;
+					// a user without credentials could never log in
+					return null;
 				}
+				
+				// logins are unique: a new user never takes the login of an existing one
+				if( existing == null && Registry.of(User.class).get((u) -> context.asString("username").equals(u.login())) != null )
+					return null;
 				
 				// create user if needed
 				if( existing == null )

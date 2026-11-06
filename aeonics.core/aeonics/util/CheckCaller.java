@@ -1,7 +1,6 @@
 package aeonics.util;
 
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * This class offers simple methods to protect a method based on the calling method.
@@ -77,7 +76,7 @@ public class CheckCaller
 	 * </pre>
 	 * @param clazz the class to check
 	 * @param method the method to check (may be null)
-	 * @param maxDepth the maximum intermediate method calls
+	 * @param maxDepth the maximum intermediate method calls, a negative depth means there is no caller
 	 * @param strict whether or not to check in strict mode
 	 */
 	public static void require(Class<?> clazz, String method, int maxDepth, boolean strict)
@@ -146,7 +145,7 @@ public class CheckCaller
 	 * </pre>
 	 * @param clazz the class to check
 	 * @param method the method to check (may be null)
-	 * @param maxDepth the maximum intermediate method calls
+	 * @param maxDepth the maximum intermediate method calls, a negative depth means there is no caller
 	 * @param strict whether or not to check in strict mode
 	 */
 	public static void prevent(Class<?> clazz, String method, int maxDepth, boolean strict)
@@ -157,11 +156,14 @@ public class CheckCaller
 	
 	private static boolean hasCaller(Class<?> clazz, String method, int maxDepth, boolean strict)
 	{
+		if( maxDepth < 0 ) return false;
 		StackWalker walker = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
-		AtomicInteger depth = new AtomicInteger(-1); // start at -1 because frame 0 is the caller of this method and should be excluded
 		Optional<StackWalker.StackFrame> valid = walker.walk(frames -> 
 			frames.dropWhile(frame -> frame.getDeclaringClass().equals(CheckCaller.class))
-				.filter(frame -> depth.getAndIncrement() <= maxDepth)
+				// the guarded method is never its own caller
+				.skip(1)
+				// depth 0 is the direct caller: stop walking past the maximum depth
+				.limit((long) maxDepth + 1)
 				.filter(frame -> {
 	                if (strict) {
 	                    return frame.getDeclaringClass().equals(clazz) && (method == null || frame.getMethodName().equals(method));

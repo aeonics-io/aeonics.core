@@ -368,9 +368,10 @@ public class Entity implements Exportable, Snapshotable
 		Tuple<List<Data>, Relationship> r = relationships.get(name);
 		if( r == null ) return Collections.emptyList();
 		
-		Iterator<Data> i = r.a.iterator();
+		// each walk gets its own iterator
 		return () ->
-		{		
+		{
+			Iterator<Data> i = r.a.iterator();
 			return new Iterator<Tuple<R, Data>>()
 			{
 				public boolean hasNext() { return i.hasNext(); }
@@ -512,49 +513,40 @@ public class Entity implements Exportable, Snapshotable
 	}
 	
 	/**
-	 * Removes a relation with the specified entity
+	 * Removes every relation with the specified entity, duplicates included.
+	 * Removing an entity that is not related is a no-op.
 	 * @param relationship the relationship name
 	 * @param entity the related entity id
 	 * @throws IllegalArgumentException if the relationship does not exist
-	 * @throws RuntimeException if the minimum number of relations is reached
+	 * @throws RuntimeException if the removal would go below the minimum number of relations
 	 */
 	public void removeRelation(String relationship, String entity)
 	{
 		Tuple<List<Data>, Relationship> r = relationships.get(relationship);
 		if( r == null ) throw new IllegalArgumentException("Invalid relationship name");
-		if( r.b.min() > 0 &&  r.b.min() >= r.a.size() ) throw new RuntimeException("Minimum number of relations reached");
 		
-		for( int i = 0; i < r.a.size(); i++ )
-		{
-			if( r.a.get(i).asString("id").equals(entity) )
-			{
-				r.a.remove(i);
-			}
-		}
+		int matches = 0;
+		for( Data d : r.a )
+			if( d.asString("id").equals(entity) )
+				matches++;
+		if( matches == 0 ) return;
+		if( r.a.size() - matches < r.b.min() ) throw new RuntimeException("Minimum number of relations reached");
+		
+		r.a.removeIf((d) -> d.asString("id").equals(entity));
 	}
 	
 	/**
-	 * Removes a relation with the specified entity
+	 * Removes every relation with the specified entity, duplicates included.
+	 * Removing an entity that is not related, or a null entity, is a no-op.
 	 * @param relationship the relationship name
 	 * @param entity the related entity
 	 * @throws IllegalArgumentException if the relationship does not exist
-	 * @throws RuntimeException if the minimum number of relations is reached
+	 * @throws RuntimeException if the removal would go below the minimum number of relations
 	 */
 	public void removeRelation(String relationship, Entity entity)
 	{
 		if( entity == null ) return;
-		
-		Tuple<List<Data>, Relationship> r = relationships.get(relationship);
-		if( r == null ) throw new IllegalArgumentException("Invalid relationship name");
-		if( r.b.min() > 0 &&  r.b.min() >= r.a.size() ) throw new RuntimeException("Minimum number of relations reached");
-		
-		for( int i = 0; i < r.a.size(); i++ )
-		{
-			if( r.a.get(i).asString("id").equals(entity.id()) )
-			{
-				r.a.remove(i);
-			}
-		}
+		removeRelation(relationship, entity.id());
 	}
 	
 	/**

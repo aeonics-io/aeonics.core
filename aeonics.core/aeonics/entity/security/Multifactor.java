@@ -265,7 +265,7 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 			 */
 			public boolean check(User.Type user, Data context)
 			{
-				if( user == User.ANONYMOUS || user == User.SYSTEM ) return false;
+				if( user == null || user == User.ANONYMOUS || user == User.SYSTEM ) return false;
 				if( context == null || !context.isMap() || context.isEmpty("otp") ) return false;
 				
 				synchronized(user)
@@ -328,14 +328,14 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 			
 			public static String randomSecret() { return secret(Manager.of(Security.class).randomHash()); }
 			
-			public static String secret(String seed) { return base32Encode(generateSecret(seed.getBytes())); }
+			public static String secret(String seed) { return base32Encode(generateSecret(seed.getBytes(StandardCharsets.UTF_8))); }
 			
 			public static String get(String seed)
 			{
 				try
 				{
 					long time = System.currentTimeMillis();
-					byte[] secret = generateSecret(seed.getBytes());
+					byte[] secret = generateSecret(seed.getBytes(StandardCharsets.UTF_8));
 					
 					long timeslice = time / 1000L / Manager.of(Config.class).get(TOTP.class, "otpperiod").asLong();
 			        Mac mac = Mac.getInstance("Hmac" + Manager.of(Config.class).get(TOTP.class, "otpalgorithm").asString());
@@ -386,22 +386,32 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 		        return result.toString();
 			}
 
-			private static final int[] REVERSE_BASE32 = new int[] { 26, 27, 28 , 29 , 30, 31, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25 };
+			/**
+			 * Decodes an RFC 4648 base32 value: the alphabet is <code>A-Z</code> and <code>2-7</code>,
+			 * lower case decodes like upper case, trailing <code>=</code> padding is accepted and ignored.
+			 * Any other character, or a <code>=</code> followed by anything but padding, is refused.
+			 */
 			private static byte[] base32Decode(String value)
 			{
-				byte[] result = new byte[(value.length() * 5) / 8];
+				int length = value.length();
+				while( length > 0 && value.charAt(length - 1) == '=' ) length--;
+				
+				byte[] result = new byte[(length * 5) / 8];
 				int resultIndex = 0;
 				int currentByte = 0;
 				int bitCount = 0;
 				
-				for( char c : value.toCharArray() )
+				for( int k = 0; k < length; k++ )
 				{
-					int i = c - 50;
-					if( i < 0 || i >= REVERSE_BASE32.length ) throw new IllegalArgumentException("Invalid character in Base32 string: " + c);
-					i = REVERSE_BASE32[i];
+					char c = value.charAt(k);
+					int i;
+					if( c >= 'A' && c <= 'Z' ) i = c - 'A';
+					else if( c >= 'a' && c <= 'z' ) i = c - 'a';
+					else if( c >= '2' && c <= '7' ) i = c - '2' + 26;
+					else throw new IllegalArgumentException("Invalid character in Base32 string: " + c);
 				
 					currentByte <<= 5;
-					currentByte |= i & 0x1F;
+					currentByte |= i;
 					bitCount += 5;
 
 				    if (bitCount >= 8)
@@ -428,23 +438,25 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 			
 			/**
 			 * Fetch private data related to the provided user.
-			 * <p>If there is no data associated with this user, this method returns an empty data object.</p>
+			 * <p>If there is no data associated with this user, this method returns an empty data object.
+			 * An error is never taken for "no data": when the private data cannot be read, this method throws,
+			 * so that an enrolled user never looks unenrolled.</p>
 			 * @param user the target user
 			 * @return the private data related to the provided user
+			 * @throws SecurityException if the private data cannot be read
 			 */
 			protected final Data privateData(User.Type user)
 			{
+				if( user == null ) return Data.map();
 				try
 				{
-					if( user == null ) return Data.map();
 					Data data = Manager.of(Vault.class).get(Manager.of(Security.class).hash(id() + "." + user.id()), this);
 					if( data.isEmpty() ) return data;
 					return Json.decode(data.asString());
 				}
 				catch(Exception e)
 				{
-					Manager.of(Logger.class).finest(Multifactor.class, e);
-					return Data.map();
+					throw new SecurityException("Private data unavailable", e);
 				}
 			}
 			
