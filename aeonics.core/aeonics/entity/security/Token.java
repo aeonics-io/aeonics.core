@@ -72,25 +72,6 @@ public class Token implements Exportable
 	}
 	
 	/**
-	 * Creates a new token.
-	 * @param user the linked user, must not be null
-	 * @param validity the validity period in ms. A validity &lt;= 0 means unlimited.
-	 * @param epoch the start of validity as a timestamp in ms
-	 * @param value the opaque token value
-	 * @param scope all applicable scopes
-	 */
-	public Token(User.Type user, long validity, long epoch, String value, String... scope)
-	{
-		Objects.requireNonNull(user);
-		if( user == User.ANONYMOUS || user == User.SYSTEM ) throw new IllegalArgumentException("Invalid user");
-		this.user = user.id();
-		if( scope != null ) for( String s : scope ) this.scopes.add(s);
-		this.validity = validity; 
-		this.epoch = epoch; 
-		this.value = value;
-	}
-	
-	/**
 	 * Restores a token from its {@link #export()} form.
 	 * @param data the exported data
 	 */
