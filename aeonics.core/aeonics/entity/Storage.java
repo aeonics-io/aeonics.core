@@ -423,7 +423,7 @@ public abstract class Storage extends Item<Storage.Type>
 						+ "It is required: there is no default, and an empty or blank root is refused.")
 					.format(Parameter.Format.TEXT)
 					.min(1)
-					.rule((String value) -> !value.isBlank()))
+					.rule(Parameter.Rule.NOT_BLANK))
 				;
 		}
 	}
