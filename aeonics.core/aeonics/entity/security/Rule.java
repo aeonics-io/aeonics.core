@@ -33,6 +33,21 @@ public abstract class Rule extends Item<Rule.Type>
 	
 	protected Class<? extends Rule> category() { return Rule.class; }
 	
+	/**
+	 * Matches a rule pattern against a name or a context value.
+	 * Rule patterns delimit words on both <code>.</code> and <code>/</code>.
+	 * @param pattern the wildcard pattern
+	 * @param subject the name or value to match
+	 * @return true if the subject matches the pattern
+	 */
+	static boolean wildcardMatches(String pattern, String subject)
+	{
+		return StringUtils.simplePathMatches(pattern, subject, StringUtils.defaultWordWildcards,
+			StringUtils.defaultGlobalWildcards, StringUtils.defaultNegators, wordDelimiters);
+	}
+	
+	private static final char[] wordDelimiters = new char[] { '.', '/' };
+	
 	// =========================================
 	//
 	// BASIC RULES
@@ -305,7 +320,7 @@ public abstract class Rule extends Item<Rule.Type>
 				Data value = valueOf("value");
 				
 				if( valueOf("wildcard").asBool() )
-					return StringUtils.simplePathMatches(value.asString(), data.getNested(property).asString());
+					return wildcardMatches(value.asString(), data.getNested(property).asString());
 				else
 					return data.getNested(property).equals(value);
 			}
@@ -331,7 +346,7 @@ public abstract class Rule extends Item<Rule.Type>
 					.format(Parameter.Format.TEXT))
 				.add(new Parameter("wildcard")
 					.summary("Wildcard pattern")
-					.description("Whether or not the value should be applied using the wildcard path logic. When not set, the value is matched exactly.")
+					.description("Whether or not the value should be applied using the wildcard path logic, words delimited by '.' and '/'. When not set, the value is matched exactly.")
 					.rule(Parameter.Rule.BOOLEAN)
 					.format(Parameter.Format.BOOLEAN)
 					.optional(true)
@@ -397,7 +412,7 @@ public abstract class Rule extends Item<Rule.Type>
 						// a deleted group is a leftover link: skip it
 						if( group.a == null ) continue;
 						if( group.a.id().equals(pattern) ||
-							StringUtils.simplePathMatches(pattern, group.a.name()) )
+							wildcardMatches(pattern, group.a.name()) )
 							return true;
 					}
 					
@@ -442,7 +457,7 @@ public abstract class Rule extends Item<Rule.Type>
 					{
 						if( role.a == null ) continue;
 						if( role.a.id().equals(pattern) ||
-							StringUtils.simplePathMatches(pattern, role.a.name()) )
+							wildcardMatches(pattern, role.a.name()) )
 							return true;
 					}
 					
@@ -454,7 +469,7 @@ public abstract class Rule extends Item<Rule.Type>
 						{
 							if( role.a == null ) continue;
 							if( role.a.id().equals(pattern) ||
-								StringUtils.simplePathMatches(pattern, role.a.name()) )
+								wildcardMatches(pattern, role.a.name()) )
 								return true;
 						}
 					}

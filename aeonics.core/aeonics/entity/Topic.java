@@ -50,12 +50,18 @@ public class Topic extends Action
 					continue;
 				if( !(link.a instanceof Step.Action.Type) && !(link.a instanceof Step.Destination.Type) )
 					continue;			
-				if( StringUtils.simplePathMatches(link.b.asString("binding"), ((Message)context().get()).key()) )
+				if( StringUtils.simplePathMatches(link.b.asString("binding"), ((Message)context().get()).key(),
+					StringUtils.defaultWordWildcards, StringUtils.defaultGlobalWildcards, StringUtils.defaultNegators, bindingWordDelimiters) )
 					links.add(link);
 			}
 
 			return links;
 		}
+		
+		/**
+		 * Binding keys delimit words on both <code>.</code> and <code>/</code>.
+		 */
+		private static final char[] bindingWordDelimiters = new char[] { '.', '/' };
 		
 		@Override
 		protected Message process(Message message, String input, String output) throws Exception
@@ -111,7 +117,7 @@ public class Topic extends Action
 					.defaultValue("subscribe"))
 				.add(new Parameter("binding")
 					.summary("Subscription binding key")
-					.description("The subscription key allows to filter the messages that the queue will receive.")
+					.description("The subscription key allows to filter the messages that the queue will receive. Wildcard pattern, words delimited by '.' and '/'.")
 					.format(Parameter.Format.TEXT)
 					.optional(true)
 					.defaultValue("#")))

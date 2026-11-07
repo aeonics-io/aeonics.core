@@ -178,7 +178,8 @@ public class StringUtils
 	/**
 	 * Checks if the subject matches the pattern.
 	 * <p>The subject and pattern are sequence of possibly multiple words separated by a boundary character. The following rules apply:</p>
-	 * <ul><li>The subject word boundary character is either '.' or '/'.</li> 
+	 * <ul><li>The subject word boundary character is '/': a '.' is an ordinary character.
+	 * Use the explicit form to delimit words on other characters.</li>
 	 * <li>The pattern word wildcard character is either '+' or '*'.</li>
 	 * <li>The pattern global wildcard character is '#'.</li>
 	 * <li>The pattern can be inverted with a single leading '!' character.</li>
@@ -210,9 +211,9 @@ public class StringUtils
 	 */
 	public static final char[] defaultNegators = new char[] { '!' };
 	/**
-	 * Default word delimiters used by {@link #simplePathMatches(String, String)}: <code>.</code> and <code>/</code>.
+	 * Default word delimiters used by {@link #simplePathMatches(String, String)}: <code>/</code>.
 	 */
-	public static final char[] defaultWordDelimiters = new char[] { '.', '/' };
+	public static final char[] defaultWordDelimiters = new char[] { '/' };
 	
 	/**
 	 * Checks if the needle is in the haystack
