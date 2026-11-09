@@ -509,6 +509,79 @@ public class StringUtils
 	}
 	
 	/**
+	 * Checks if the input string holds UTF-8 text as raw octets, one char per octet (a string read from bytes as
+	 * ISO-8859-1). The octets must be well-formed UTF-8 (RFC 3629): no overlong form, no encoded surrogate and nothing
+	 * above U+10FFFF. Text control characters are limited to tab, line feed and carriage return: any other control
+	 * character (C0 or DEL) makes the string not text. A char above U+00FF is not an octet: the string is characters,
+	 * not UTF-8 octets.
+	 * @param s the input string
+	 * @return true if the string holds UTF-8 text octets, also when it is ASCII only; false if it is null
+	 */
+	public static boolean isUtf8(String s)
+	{
+		if( s == null ) return false;
+		
+		for( int i = 0, l = s.length(); i < l; i++ )
+		{
+			int c = s.charAt(i);
+			if( c > 0xFF ) return false;
+			if( c < 0x80 )
+			{
+				if( isControl(c) ) return false;
+				continue;
+			}
+			
+			// the lead octet gives the length of the sequence and the range of its second octet
+			int more, low = 0x80, high = 0xBF;
+			if( c >= 0xC2 && c <= 0xDF ) more = 1;
+			else if( c == 0xE0 ) { more = 2; low = 0xA0; }
+			else if( c == 0xED ) { more = 2; high = 0x9F; }
+			else if( c >= 0xE1 && c <= 0xEF ) more = 2;
+			else if( c == 0xF0 ) { more = 3; low = 0x90; }
+			else if( c == 0xF4 ) { more = 3; high = 0x8F; }
+			else if( c >= 0xF1 && c <= 0xF3 ) more = 3;
+			else return false;
+			
+			if( i + more >= l ) return false;
+			for( int j = 1; j <= more; j++ )
+			{
+				int next = s.charAt(i + j);
+				if( j == 1 ? (next < low || next > high) : (next < 0x80 || next > 0xBF) ) return false;
+			}
+			i += more;
+		}
+		return true;
+	}
+	
+	/**
+	 * Checks if the input string is ASCII text: chars from U+0020 to U+007E, plus tab, line feed and carriage
+	 * return. Any other control character (C0 or DEL) or any char above U+007E makes it not ASCII text.
+	 * @param s the input string
+	 * @return true if the string is ASCII text; false if it is null
+	 */
+	public static boolean isAscii(String s)
+	{
+		if( s == null ) return false;
+		for( int i = 0, l = s.length(); i < l; i++ )
+		{
+			int c = s.charAt(i);
+			if( c > 0x7E || isControl(c) ) return false;
+		}
+		return true;
+	}
+	
+	/**
+	 * Checks if an ASCII char is a control character that text does not hold: C0 except tab, line feed and carriage
+	 * return, and DEL
+	 * @param c the char
+	 * @return true if it is such a control character
+	 */
+	private static boolean isControl(int c)
+	{
+		return (c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c == 0x7F;
+	}
+	
+	/**
 	 * Checks if the input string is composed only of digits (0-9) eventually preceded by the minus sign.
 	 * At least one digit is required: a sign alone is not an integer.
 	 * @param s the input string
