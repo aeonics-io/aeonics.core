@@ -773,7 +773,7 @@ public abstract class Storage extends Item<Storage.Type>
 									}
 								}
 							}
-							if( !fixed ) throw new IllegalArgumentException("The content holds no primary key for a record of " + tmp);
+							if( !fixed ) throw new IllegalArgumentException("Unknown table, or no primary key in the content, for a record of " + tmp);
 						}
 						
 						String id = p.getName(1).toString();
