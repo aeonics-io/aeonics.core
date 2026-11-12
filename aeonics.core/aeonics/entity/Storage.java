@@ -145,27 +145,31 @@ public abstract class Storage extends Item<Storage.Type>
 	{
 		/**
 		 * Store some content using the specified path name.
+		 * Null content stores an empty entry, created or overwritten.
 		 * By default, this method calls {@link #put(String, String)} with the <code>toString()</code> representation of the content.
 		 * @param path the full path
 		 * @param content the content to store
 		 * @throws IllegalArgumentException if the content or the path are incorrect or cannot be honored
 		 * @throws RuntimeException if a technical error happens
 		 */
-		public void put(String path, Data content) { put(path, content.toString()); }
+		public void put(String path, Data content) { put(path, content == null ? (String) null : content.toString()); }
 		
 		/**
 		 * Store some content using the specified path name.
+		 * Null content stores an empty entry, created or overwritten.
 		 * By default, this method calls {@link #put(String, byte[])} with the <code>getBytes(StandardCharsets.UTF_8)</code> representation of the content.
 		 * @param path the full path
 		 * @param content the content to store
 		 * @throws IllegalArgumentException if the content or the path are incorrect or cannot be honored
 		 * @throws RuntimeException if a technical error happens
 		 */
-		public void put(String path, String content) { put(path, content.getBytes(StandardCharsets.UTF_8)); }
+		public void put(String path, String content) { put(path, content == null ? (byte[]) null : content.getBytes(StandardCharsets.UTF_8)); }
 		
 		/**
 		 * Store some content using the specified path name.
 		 * A null path stores nothing and is silently ignored, like a null path in {@link #remove(String)}.
+		 * Null content stores an empty entry, created or overwritten (like <code>touch</code>, useful as a flag);
+		 * this holds for every overload.
 		 * A path that normalizes to the root (<code>""</code>, <code>"/"</code>, <code>".."</code>, ...) names no entry and is incorrect.
 		 * @param path the full path
 		 * @param content the content to store
@@ -320,7 +324,7 @@ public abstract class Storage extends Item<Storage.Type>
 				{
 					if( p.getParent() != null )
 						Files.createDirectories(p.getParent());
-					Files.write(p, content);
+					Files.write(p, content == null ? new byte[0] : content);
 				}
 				catch(Exception e) { throw new RuntimeException(e); }
 			}
@@ -536,7 +540,7 @@ public abstract class Storage extends Item<Storage.Type>
 				if( path == null ) return;
 				String p = normalize(path);
 				if( p.isEmpty() ) throw new IllegalArgumentException("The path names the root, not an entry: " + path);
-				store.put(p, content);
+				store.put(p, content == null ? new byte[0] : content);
 			}
 			
 			public byte[] get(String path)
@@ -640,6 +644,10 @@ public abstract class Storage extends Item<Storage.Type>
 	 * <p>A put or a remove of a path that normalizes to the root (<code>""</code>, <code>"/"</code>, <code>".."</code>, ...)
 	 * is refused with an {@link IllegalArgumentException}: removing the root would drop every table.
 	 * {@link Storage.Type#clear()} is the explicit way to empty the store, and it drops every table.</p>
+	 * 
+	 * <p>A record always holds its primary key, so the empty entry stored by a put with null content is the record
+	 * with its primary key only and every other column null: it is inserted, or an existing record has its other
+	 * columns set to null. Null content on a table path is refused, a table needs its columns.</p>
 	 */
 	public static class Database extends Storage
 	{
@@ -726,6 +734,10 @@ public abstract class Storage extends Item<Storage.Type>
 				if( path.endsWith(".json") ) path = path.substring(0, path.length()-5);
 				if( normalize(path).isEmpty() ) throw new IllegalArgumentException("The path names the root, not an entry: " + path);
 				
+				// null content is an empty record: the primary key only, every other column null
+				boolean empty = content == null;
+				if( empty ) content = Data.map();
+				
 				Path p = path(path);
 				if( p.getNameCount() == 2 || (p.getNameCount() == 1 && path.endsWith("/")) )
 				{
@@ -774,10 +786,12 @@ public abstract class Storage extends Item<Storage.Type>
 									// UPDATE
 									String sql = "UPDATE " + t.asString("name") + " SET ";
 									List<Object> params = new ArrayList<>();
+									int cleared = 0;
 									String where = " WHERE ";
 									for( Data c : t.get("columns") )
 									{
 										if( c.asBool("primary") ) where += c.asString("name") + " = ?";
+										else if( empty ) { sql += c.asString("name") + " = NULL,"; cleared++; }
 										for( Map.Entry<String, Data> entry : content.entrySet() )
 										{
 											if( entry.getKey().equalsIgnoreCase(c.asString("name")) )
@@ -787,7 +801,7 @@ public abstract class Storage extends Item<Storage.Type>
 											}
 										}
 									}
-									if( params.size() == 0 ) return; // nothing to update
+									if( params.size() == 0 && cleared == 0 ) return; // nothing to update
 									sql = sql.substring(0, sql.length() - 1);
 									params.add(id);
 									
@@ -883,9 +897,9 @@ public abstract class Storage extends Item<Storage.Type>
 			}
 			
 			@Override
-			public void put(String path, String content) { if( path != null ) put(path, Json.decode(content)); }
+			public void put(String path, String content) { if( path != null ) put(path, content == null ? (Data) null : Json.decode(content)); }
 			
-			public void put(String path, byte[] content) { if( path != null ) put(path, Json.decode(new String(content, StandardCharsets.UTF_8))); }
+			public void put(String path, byte[] content) { if( path != null ) put(path, content == null ? (Data) null : Json.decode(new String(content, StandardCharsets.UTF_8))); }
 
 			@Override
 			public Data getData(String path)
