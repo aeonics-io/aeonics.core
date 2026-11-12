@@ -288,8 +288,9 @@ public abstract class Storage extends Item<Storage.Type>
 	 * A root that exists but is not a folder (a regular file) is refused at creation with an {@link IllegalArgumentException}.</p>
 	 * 
 	 * <p>Symbolic links are followed and honored, like on Linux, even when they point outside the root:
-	 * get, put, containsEntry and containsPath go through links; list and tree enter linked folders (like <code>find -L</code>),
-	 * and a link back to a folder already on the current walk path (a loop) is shown but not entered.
+	 * get, put, containsEntry and containsPath go through links, and so does removing a path that runs through a link
+	 * (<code>remove("link/x")</code> deletes at the target); list and tree enter linked folders (like <code>find -L</code>),
+	 * and a link back to a folder already on the current walk path (a loop) is not entered again.
 	 * Removing a path that is a link removes the link itself, never its target. Clearing the store, removing the root
 	 * or removing a folder deletes the links met inside without entering them, so they never delete anything through those links.</p>
 	 */
@@ -345,10 +346,10 @@ public abstract class Storage extends Item<Storage.Type>
 				try
 				{
 					// a link is removed itself, never entered
-					if( Files.isSymbolicLink(p) ) { Files.delete(p); return; }
+					if( Files.isSymbolicLink(p) ) { Files.deleteIfExists(p); return; }
 					if( !Files.exists(p) ) return;
 					if( Files.isDirectory(p) ) deleteContent(p);
-					Files.delete(p);
+					Files.deleteIfExists(p);
 				}
 				catch(Exception e) { throw new RuntimeException(e); }
 			}
@@ -363,10 +364,11 @@ public abstract class Storage extends Item<Storage.Type>
 			{
 				List<Path> children;
 				try( Stream<Path> files = Files.list(folder) ) { children = files.collect(Collectors.toList()); }
+				catch(java.nio.file.NoSuchFileException e) { return; } // already removed concurrently
 				for( Path child : children )
 				{
 					if( !Files.isSymbolicLink(child) && Files.isDirectory(child) ) deleteContent(child);
-					Files.delete(child);
+					Files.deleteIfExists(child);
 				}
 			}
 
