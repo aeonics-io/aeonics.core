@@ -1,6 +1,7 @@
 package aeonics.entity;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -164,6 +165,7 @@ public abstract class Storage extends Item<Storage.Type>
 		
 		/**
 		 * Store some content using the specified path name.
+		 * A null path stores nothing and is silently ignored, like a null path in {@link #remove(String)}.
 		 * A path that normalizes to the root (<code>""</code>, <code>"/"</code>, <code>".."</code>, ...) names no entry and is incorrect.
 		 * @param path the full path
 		 * @param content the content to store
@@ -212,6 +214,7 @@ public abstract class Storage extends Item<Storage.Type>
 		 * all sub-entries are removed recursively.
 		 * A path that normalizes to the root targets the whole store: the store either removes every entry, like {@link #clear()},
 		 * or refuses it with an {@link IllegalArgumentException}, as each implementation documents.
+		 * A null path names nothing: it removes nothing and is silently ignored.
 		 * @param path the path entry
 		 * @throws IllegalArgumentException if the store refuses the path
 		 */
@@ -285,7 +288,8 @@ public abstract class Storage extends Item<Storage.Type>
 	 * 
 	 * <p>A root folder that does not exist yet is an empty store: nothing is found or listed, and it is created by the first put.
 	 * Clearing the store, or removing the root path, removes every entry and keeps the root folder itself.
-	 * A root that exists but is not a folder (a regular file) is refused at creation with an {@link IllegalArgumentException}.</p>
+	 * A root that exists but is not a folder (a regular file) is refused at creation and on update with an {@link IllegalArgumentException},
+	 * and an update refused this way keeps the previous root.</p>
 	 * 
 	 * <p>Symbolic links are followed and honored, like on Linux, even when they point outside the root:
 	 * get, put, containsEntry and containsPath go through links, and so does removing a path that runs through a link
@@ -293,6 +297,10 @@ public abstract class Storage extends Item<Storage.Type>
 	 * and a link back to a folder already on the current walk path (a loop) is not entered again.
 	 * Removing a path that is a link removes the link itself, never its target. Clearing the store, removing the root
 	 * or removing a folder deletes the links met inside without entering them, so they never delete anything through those links.</p>
+	 * 
+	 * <p>Tree shows a folder, or a link to a folder, with a trailing <code>/</code> and anything else (a file, a broken link,
+	 * a special file) without it. List skips what cannot be read during the walk (a folder that cannot be read, one removed
+	 * meanwhile, a loop that cannot be detected) instead of failing.</p>
 	 */
 	public static class File extends Storage
 	{
@@ -305,6 +313,7 @@ public abstract class Storage extends Item<Storage.Type>
 			
 			public void put(String path, byte[] content)
 			{
+				if( path == null ) return;
 				if( normalize(path).isEmpty() ) throw new IllegalArgumentException("The path names the root, not an entry: " + path);
 				Path p = path(path);
 				try
@@ -341,6 +350,7 @@ public abstract class Storage extends Item<Storage.Type>
 
 			public void remove(String path)
 			{
+				if( path == null ) return;
 				if( normalize(path).isEmpty() ) { clear(); return; }
 				Path p = path(path);
 				try
@@ -385,8 +395,7 @@ public abstract class Storage extends Item<Storage.Type>
 				}
 				else
 				{
-					try { walk(p, new ArrayList<Path>(), (f) -> paths.add(relativize(root, f.toString()))); }
-					catch(Exception e) { throw new RuntimeException(e); }
+					walk(p, new ArrayList<Path>(), (f) -> paths.add(relativize(root, f.toString())));
 				}
 				return paths;
 			}
@@ -394,18 +403,24 @@ public abstract class Storage extends Item<Storage.Type>
 			/**
 			 * Walks the folder recursively and gives every regular file found, following links like <code>find -L</code>.
 			 * A folder already on the current walk path (a link loop) is not entered again.
+			 * A folder that cannot be read (no permission, removed meanwhile, a path too long from a loop that
+			 * cannot be detected) is skipped.
 			 * @param folder the folder to walk
 			 * @param walking the real paths of the folders on the current walk path
 			 * @param found receives every regular file, as a path under the folder
-			 * @throws IOException if the disk cannot be read or written
 			 */
-			private static void walk(Path folder, List<Path> walking, Consumer<Path> found) throws IOException
+			private static void walk(Path folder, List<Path> walking, Consumer<Path> found)
 			{
-				Path real = folder.toRealPath();
-				if( walking.contains(real) ) return;
-				walking.add(real);
+				Path real;
 				List<Path> children;
-				try( Stream<Path> files = Files.list(folder) ) { children = files.collect(Collectors.toList()); }
+				try
+				{
+					real = folder.toRealPath();
+					if( walking.contains(real) ) return;
+					try( Stream<Path> files = Files.list(folder) ) { children = files.collect(Collectors.toList()); }
+				}
+				catch(IOException | UncheckedIOException e) { return; }
+				walking.add(real);
 				for( Path child : children )
 				{
 					if( Files.isRegularFile(child) ) found.accept(child);
@@ -420,21 +435,18 @@ public abstract class Storage extends Item<Storage.Type>
 				if( !Files.exists(p) ) return Collections.emptyList();
 				
 				Collection<String> paths = new LinkedList<String>();
-				if( Files.isRegularFile(p) ) return paths;
-				else
+				if( !Files.isDirectory(p) ) return paths;
+				try( Stream<Path> files = Files.list(p) )
 				{
-					try( Stream<Path> files = Files.list(p) )
-					{
-						files
-							.forEach((f) -> {
-								if( Files.isRegularFile(f) )
-									paths.add(relativize(p.toString(), f.toString()));
-								else
-									paths.add(relativize(p.toString(), f.toString()) + "/");
-							});
-					}
-					catch(Exception e) { throw new RuntimeException(e); }
+					files
+						.forEach((f) -> {
+							if( Files.isDirectory(f) )
+								paths.add(relativize(p.toString(), f.toString()) + "/");
+							else
+								paths.add(relativize(p.toString(), f.toString()));
+						});
 				}
+				catch(Exception e) { throw new RuntimeException(e); }
 				return paths;
 			}
 
@@ -450,7 +462,7 @@ public abstract class Storage extends Item<Storage.Type>
 		/**
 		 * Refuses a root that exists but is not a folder.
 		 * A missing or invalid root is left to the parameter validation.
-		 * @param data the creation data
+		 * @param data the creation or update data
 		 * @throws IllegalArgumentException if the root exists and is not a folder
 		 */
 		private static void refuseFileRoot(Data data)
@@ -473,7 +485,8 @@ public abstract class Storage extends Item<Storage.Type>
 		@Override
 		public Template<? extends File.Type> template()
 		{
-			// the root is checked before the entity is created, so a refused store is never registered
+			// the root is checked before the entity is created or updated, so a refused store is never registered
+			// and a refused update keeps the previous root
 			Template<File.Type> template = new Template<File.Type>((Class<? extends File.Type>) target(), type(), category())
 			{
 				@Override
@@ -481,6 +494,13 @@ public abstract class Storage extends Item<Storage.Type>
 				{
 					refuseFileRoot(data);
 					return super.create(data);
+				}
+				
+				@Override
+				public File.Type update(Data data, File.Type instance)
+				{
+					refuseFileRoot(data);
+					return super.update(data, instance);
 				}
 			};
 			
@@ -513,6 +533,7 @@ public abstract class Storage extends Item<Storage.Type>
 			
 			public void put(String path, byte[] content)
 			{
+				if( path == null ) return;
 				String p = normalize(path);
 				if( p.isEmpty() ) throw new IllegalArgumentException("The path names the root, not an entry: " + path);
 				store.put(p, content);
@@ -578,6 +599,7 @@ public abstract class Storage extends Item<Storage.Type>
 			
 			public void remove(String path)
 			{
+				if( path == null ) return;
 				path = normalize(path);
 				for( String p : store.keySet() )
 				{
@@ -699,7 +721,8 @@ public abstract class Storage extends Item<Storage.Type>
 			@Override
 			public void put(String path, Data content)
 			{
-				if( path == null || path.isBlank() ) throw new IllegalArgumentException("Invalid path " + path);
+				if( path == null ) return;
+				if( path.isBlank() ) throw new IllegalArgumentException("Invalid path " + path);
 				if( path.endsWith(".json") ) path = path.substring(0, path.length()-5);
 				if( normalize(path).isEmpty() ) throw new IllegalArgumentException("The path names the root, not an entry: " + path);
 				
@@ -860,9 +883,9 @@ public abstract class Storage extends Item<Storage.Type>
 			}
 			
 			@Override
-			public void put(String path, String content) { put(path, Json.decode(content)); }
+			public void put(String path, String content) { if( path != null ) put(path, Json.decode(content)); }
 			
-			public void put(String path, byte[] content) { put(path, Json.decode(new String(content, StandardCharsets.UTF_8))); }
+			public void put(String path, byte[] content) { if( path != null ) put(path, Json.decode(new String(content, StandardCharsets.UTF_8))); }
 
 			@Override
 			public Data getData(String path)
