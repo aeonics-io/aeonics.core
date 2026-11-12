@@ -214,6 +214,7 @@ public abstract class Storage extends Item<Storage.Type>
 		 * all sub-entries are removed recursively.
 		 * A path that normalizes to the root targets the whole store: the store either removes every entry, like {@link #clear()},
 		 * or refuses it with an {@link IllegalArgumentException}, as each implementation documents.
+		 * A null path names nothing: it removes nothing and is silently ignored.
 		 * @param path the path entry
 		 * @throws IllegalArgumentException if the store refuses the path
 		 */
@@ -349,6 +350,7 @@ public abstract class Storage extends Item<Storage.Type>
 
 			public void remove(String path)
 			{
+				if( path == null ) return;
 				if( normalize(path).isEmpty() ) { clear(); return; }
 				Path p = path(path);
 				try
@@ -597,6 +599,7 @@ public abstract class Storage extends Item<Storage.Type>
 			
 			public void remove(String path)
 			{
+				if( path == null ) return;
 				path = normalize(path);
 				for( String p : store.keySet() )
 				{
