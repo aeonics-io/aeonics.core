@@ -647,7 +647,8 @@ public abstract class Storage extends Item<Storage.Type>
 	 * 
 	 * <p>A record always holds its primary key, so the empty entry stored by a put with null content is the record
 	 * with its primary key only and every other column null: it is inserted, or an existing record has its other
-	 * columns set to null. Null content on a table path is refused, a table needs its columns.</p>
+	 * columns set to null. Null content on a table path is refused, a table needs its columns, and so is a record path
+	 * that takes its key from the content (a path ending with <code>/</code>): there is no key to take.</p>
 	 */
 	public static class Database extends Storage
 	{
@@ -772,7 +773,7 @@ public abstract class Storage extends Item<Storage.Type>
 									}
 								}
 							}
-							if( !fixed ) throw new RuntimeException("Could not infer record primary key");
+							if( !fixed ) throw new IllegalArgumentException("Unknown table, or no primary key in the content, for a record of " + tmp);
 						}
 						
 						String id = p.getName(1).toString();
@@ -847,6 +848,7 @@ public abstract class Storage extends Item<Storage.Type>
 							}
 						}
 					}
+					catch(IllegalArgumentException e) { throw e; }
 					catch(Exception e)
 					{
 						throw new RuntimeException(e); 
