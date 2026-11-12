@@ -1,5 +1,6 @@
 package aeonics.entity;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -8,13 +9,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -286,8 +287,11 @@ public abstract class Storage extends Item<Storage.Type>
 	 * Clearing the store, or removing the root path, removes every entry and keeps the root folder itself.
 	 * A root that exists but is not a folder (a regular file) is refused at creation with an {@link IllegalArgumentException}.</p>
 	 * 
-	 * <p>A symbolic link under the root is followed, by design: a path through a link is read, written or removed
-	 * where the link points, even outside the root.</p>
+	 * <p>Symbolic links are followed and honored, like on Linux, even when they point outside the root:
+	 * get, put, containsEntry and containsPath go through links; list and tree enter linked folders (like <code>find -L</code>),
+	 * and a link back to a folder already on the current walk path (a loop) is shown but not entered.
+	 * Removing a path that is a link removes the link itself, never its target. Clearing the store, removing the root
+	 * or removing a folder deletes the links met inside without entering them, so they never delete anything through those links.</p>
 	 */
 	public static class File extends Storage
 	{
@@ -336,26 +340,33 @@ public abstract class Storage extends Item<Storage.Type>
 
 			public void remove(String path)
 			{
+				if( normalize(path).isEmpty() ) { clear(); return; }
 				Path p = path(path);
-				Path root = Path.of(valueOf("root").asString());
-				if( !Files.exists(p) ) return;
-				
-				if( Files.isRegularFile(p) )
+				try
 				{
-					try { Files.delete(p); }
-					catch(Exception e) { throw new RuntimeException(e); }
+					// a link is removed itself, never entered
+					if( Files.isSymbolicLink(p) ) { Files.delete(p); return; }
+					if( !Files.exists(p) ) return;
+					if( Files.isDirectory(p) ) deleteContent(p);
+					Files.delete(p);
 				}
-				else
+				catch(Exception e) { throw new RuntimeException(e); }
+			}
+			
+			/**
+			 * Deletes everything inside the folder. A link met inside is deleted itself without being entered,
+			 * so nothing is deleted through a link.
+			 * @param folder the folder to empty, kept itself
+			 * @throws IOException if the disk cannot be read or written
+			 */
+			private static void deleteContent(Path folder) throws IOException
+			{
+				List<Path> children;
+				try( Stream<Path> files = Files.list(folder) ) { children = files.collect(Collectors.toList()); }
+				for( Path child : children )
 				{
-					try( Stream<Path> files = Files.walk(p) )
-					{
-						files
-							.filter((f) -> !f.equals(root))
-							.map(Path::toFile)
-					        .sorted(Comparator.reverseOrder())
-					        .forEach(java.io.File::delete);
-					}
-					catch(Exception e) { throw new RuntimeException(e); }
+					if( !Files.isSymbolicLink(child) && Files.isDirectory(child) ) deleteContent(child);
+					Files.delete(child);
 				}
 			}
 
@@ -372,15 +383,33 @@ public abstract class Storage extends Item<Storage.Type>
 				}
 				else
 				{
-					try( Stream<Path> files = Files.walk(p) )
-					{
-						files
-							.filter(Files::isRegularFile)
-							.forEach((f) -> paths.add(relativize(root, f.toString())));
-					}
+					try { walk(p, new ArrayList<Path>(), (f) -> paths.add(relativize(root, f.toString()))); }
 					catch(Exception e) { throw new RuntimeException(e); }
 				}
 				return paths;
+			}
+
+			/**
+			 * Walks the folder recursively and gives every regular file found, following links like <code>find -L</code>.
+			 * A folder already on the current walk path (a link loop) is not entered again.
+			 * @param folder the folder to walk
+			 * @param walking the real paths of the folders on the current walk path
+			 * @param found receives every regular file, as a path under the folder
+			 * @throws IOException if the disk cannot be read or written
+			 */
+			private static void walk(Path folder, List<Path> walking, Consumer<Path> found) throws IOException
+			{
+				Path real = folder.toRealPath();
+				if( walking.contains(real) ) return;
+				walking.add(real);
+				List<Path> children;
+				try( Stream<Path> files = Files.list(folder) ) { children = files.collect(Collectors.toList()); }
+				for( Path child : children )
+				{
+					if( Files.isRegularFile(child) ) found.accept(child);
+					else if( Files.isDirectory(child) ) walk(child, walking, found);
+				}
+				walking.remove(walking.size() - 1);
 			}
 
 			public Collection<String> tree(String path) 
@@ -410,15 +439,8 @@ public abstract class Storage extends Item<Storage.Type>
 			public void clear()
 			{
 				Path root = Path.of(valueOf("root").asString());
-				if( !Files.exists(root) ) return;
-				try( Stream<Path> files = Files.walk(root) )
-				{
-					files
-						.filter((p) -> !p.equals(root))
-				        .map(Path::toFile)
-				        .sorted(Comparator.reverseOrder())
-				        .forEach(java.io.File::delete);
-				}
+				if( !Files.isDirectory(root) ) return;
+				try { deleteContent(root); }
 				catch(Exception e) { throw new RuntimeException(e); }
 			}
 		}
