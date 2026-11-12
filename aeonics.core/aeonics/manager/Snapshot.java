@@ -95,9 +95,9 @@ public abstract class Snapshot extends Manager.Type
 	 * <p>Snapshots are always performed asynchronously and handlers are called sequentially.
 	 * When all {@link #onRestore(Consumer)} handlers have executed, the returned task will complete.</p>
 	 * 
-	 * @param snapshot the snapshot name
+	 * @param snapshot the snapshot name, exactly as listed by {@link #list()}
 	 * @return the asynchronous restore task
-	 * @throws IllegalArgumentException if the specified snapshot does not exist
+	 * @throws IllegalArgumentException if the name is not an existing snapshot exactly as listed by {@link #list()}
 	 */
 	public abstract Task<Void> restore(String snapshot);
 	
@@ -112,9 +112,9 @@ public abstract class Snapshot extends Manager.Type
 	/**
 	 * Downloads a snapshot.
 	 * 
-	 * @param snapshot the snapshot name
+	 * @param snapshot the snapshot name, exactly as listed by {@link #list()}
 	 * @return the opaque snapshot content
-	 * @throws IllegalArgumentException if the specified snapshot does not exist
+	 * @throws IllegalArgumentException if the name is not an existing snapshot exactly as listed by {@link #list()}
 	 */
 	public abstract byte[] download(String snapshot);
 	
@@ -133,8 +133,8 @@ public abstract class Snapshot extends Manager.Type
 	
 	/**
 	 * Checks if a snapshot exists
-	 * @param snapshot the snapshot to check
-	 * @return true if the snapshot exists, false otherwise
+	 * @param snapshot the snapshot to check, exactly as listed by {@link #list()}
+	 * @return true if the name is exactly a listed snapshot, false otherwise
 	 */
 	public abstract boolean exists(String snapshot);
 	
