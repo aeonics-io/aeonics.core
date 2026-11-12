@@ -163,6 +163,7 @@ public abstract class Storage extends Item<Storage.Type>
 		
 		/**
 		 * Store some content using the specified path name.
+		 * A path that normalizes to the root (<code>""</code>, <code>"/"</code>, <code>".."</code>, ...) names no entry and is incorrect.
 		 * @param path the full path
 		 * @param content the content to store
 		 * @throws IllegalArgumentException if the content or the path are incorrect or cannot be honored
@@ -207,7 +208,8 @@ public abstract class Storage extends Item<Storage.Type>
 		
 		/**
 		 * Removes all entries that match the provided path. If the path targets a parent entry (a directory),
-		 * all sub-entries are removed recursively
+		 * all sub-entries are removed recursively.
+		 * A path that normalizes to the root removes every entry, like {@link #clear()}.
 		 * @param path the path entry
 		 */
 		public abstract void remove(String path);
@@ -275,6 +277,15 @@ public abstract class Storage extends Item<Storage.Type>
 	//
 	// =========================================
 	
+	/**
+	 * The storage that keeps its entries as files under a root folder of the local disk.
+	 * 
+	 * <p>A root folder that does not exist yet is an empty store: nothing is found or listed, and it is created by the first put.
+	 * Clearing the store, or removing the root path, removes every entry and keeps the root folder itself.</p>
+	 * 
+	 * <p>A symbolic link under the root is followed, by design: a path through a link is read, written or removed
+	 * where the link points, even outside the root.</p>
+	 */
 	public static class File extends Storage
 	{
 		public static class Type extends Storage.Type
@@ -286,6 +297,7 @@ public abstract class Storage extends Item<Storage.Type>
 			
 			public void put(String path, byte[] content)
 			{
+				if( normalize(path).isEmpty() ) throw new IllegalArgumentException("The path names the root, not an entry: " + path);
 				Path p = path(path);
 				try
 				{
@@ -395,6 +407,7 @@ public abstract class Storage extends Item<Storage.Type>
 			public void clear()
 			{
 				Path root = Path.of(valueOf("root").asString());
+				if( !Files.exists(root) ) return;
 				try( Stream<Path> files = Files.walk(root) )
 				{
 					files
@@ -442,7 +455,9 @@ public abstract class Storage extends Item<Storage.Type>
 			
 			public void put(String path, byte[] content)
 			{
-				store.put(normalize(path), content);
+				String p = normalize(path);
+				if( p.isEmpty() ) throw new IllegalArgumentException("The path names the root, not an entry: " + path);
+				store.put(p, content);
 			}
 			
 			public byte[] get(String path)
