@@ -190,7 +190,7 @@ public abstract class Storage extends Item<Storage.Type>
 		 * @param path the full path
 		 * @return the content or null if not found
 		 */
-		public Data getData(String path) { String s = getString(path); return s == null ? null : Json.decode(getString(path)); }
+		public Data getData(String path) { String s = getString(path); return s == null ? null : Json.decode(s); }
 		
 		/**
 		 * Returns whether or not the specified path is a final entry
@@ -209,8 +209,10 @@ public abstract class Storage extends Item<Storage.Type>
 		/**
 		 * Removes all entries that match the provided path. If the path targets a parent entry (a directory),
 		 * all sub-entries are removed recursively.
-		 * A path that normalizes to the root removes every entry, like {@link #clear()}.
+		 * A path that normalizes to the root targets the whole store: the store either removes every entry, like {@link #clear()},
+		 * or refuses it with an {@link IllegalArgumentException}, as each implementation documents.
 		 * @param path the path entry
+		 * @throws IllegalArgumentException if the store refuses the path
 		 */
 		public abstract void remove(String path);
 		
@@ -281,7 +283,8 @@ public abstract class Storage extends Item<Storage.Type>
 	 * The storage that keeps its entries as files under a root folder of the local disk.
 	 * 
 	 * <p>A root folder that does not exist yet is an empty store: nothing is found or listed, and it is created by the first put.
-	 * Clearing the store, or removing the root path, removes every entry and keeps the root folder itself.</p>
+	 * Clearing the store, or removing the root path, removes every entry and keeps the root folder itself.
+	 * A root that exists but is not a folder (a regular file) is refused at creation with an {@link IllegalArgumentException}.</p>
 	 * 
 	 * <p>A symbolic link under the root is followed, by design: a path through a link is read, written or removed
 	 * where the link points, even outside the root.</p>
@@ -420,6 +423,25 @@ public abstract class Storage extends Item<Storage.Type>
 			}
 		}
 		
+		/**
+		 * Refuses a root that exists but is not a folder.
+		 * A missing or invalid root is left to the parameter validation.
+		 * @param data the creation data
+		 * @throws IllegalArgumentException if the root exists and is not a folder
+		 */
+		private static void refuseFileRoot(Data data)
+		{
+			if( data == null || !data.isMap("parameters") ) return;
+			Data root = data.get("parameters").get("root");
+			if( root == null || root.isNull() || root.asString().isBlank() ) return;
+			
+			Path p;
+			try { p = Path.of(root.asString()); }
+			catch(Exception e) { return; }
+			if( Files.exists(p) && !Files.isDirectory(p) )
+				throw new IllegalArgumentException("The root exists and is not a folder: " + root.asString());
+		}
+		
 		protected Class<? extends File.Type> defaultTarget() { return File.Type.class; }
 		protected Supplier<? extends File.Type> defaultCreator() { return File.Type::new; }
 		
@@ -427,13 +449,25 @@ public abstract class Storage extends Item<Storage.Type>
 		@Override
 		public Template<? extends File.Type> template()
 		{
-			return (Template<File.Type>) super.template()
+			// the root is checked before the entity is created, so a refused store is never registered
+			Template<File.Type> template = new Template<File.Type>((Class<? extends File.Type>) target(), type(), category())
+			{
+				@Override
+				public File.Type create(Data data)
+				{
+					refuseFileRoot(data);
+					return super.create(data);
+				}
+			};
+			
+			return template
+				.creator((Supplier<? extends File.Type>) creator())
 				.summary("Local file storage")
 				.description("This storage is a direct access to the hard drive and stores the content in files as provided by the underlying operating system.")
 				.add(new Parameter("root")
 					.summary("Root directory")
 					.description("The root directory of this storage. All content will be stored as file or directory under this root path. "
-						+ "It is required: there is no default, and an empty or blank root is refused.")
+						+ "It is required: there is no default, and an empty or blank root is refused. A root that exists but is not a folder is refused at creation.")
 					.format(Parameter.Format.TEXT)
 					.min(1)
 					.rule(Parameter.Rule.NOT_BLANK))
@@ -554,6 +588,13 @@ public abstract class Storage extends Item<Storage.Type>
 	//
 	// =========================================
 	
+	/**
+	 * The storage that keeps its entries as rows of the tables of a database, under the path <code>table/primary key</code>.
+	 * 
+	 * <p>A put or a remove of a path that normalizes to the root (<code>""</code>, <code>"/"</code>, <code>".."</code>, ...)
+	 * is refused with an {@link IllegalArgumentException}: removing the root would drop every table.
+	 * {@link Storage.Type#clear()} is the explicit way to empty the store, and it drops every table.</p>
+	 */
 	public static class Database extends Storage
 	{
 		// SECURITY NOTE : 
@@ -636,6 +677,7 @@ public abstract class Storage extends Item<Storage.Type>
 			{
 				if( path == null || path.isBlank() ) throw new IllegalArgumentException("Invalid path " + path);
 				if( path.endsWith(".json") ) path = path.substring(0, path.length()-5);
+				if( normalize(path).isEmpty() ) throw new IllegalArgumentException("The path names the root, not an entry: " + path);
 				
 				Path p = path(path);
 				if( p.getNameCount() == 2 || (p.getNameCount() == 1 && path.endsWith("/")) )
@@ -941,9 +983,8 @@ public abstract class Storage extends Item<Storage.Type>
 				if( path == null ) return;
 				if( path.endsWith(".json") ) path = path.substring(0, path.length()-5);
 				
-				if( path.isBlank() ) { clear(); return; }
+				if( normalize(path).isEmpty() ) throw new IllegalArgumentException("Removing the root is refused, use clear to empty the store: " + path);
 				Path p = path(path);
-				if( p.getNameCount() == 0 || p.equals(Path.of("")) ) { clear(); return; }
 				if( p.getNameCount() > 2 ) return;
 				
 				try
