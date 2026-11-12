@@ -13,9 +13,6 @@ import aeonics.data.Data;
  * 
  * <p>A missing translation (a key unknown in the requested language) is the empty string and is logged so that it can be identified:
  * there is no fallback to another language.</p>
- * 
- * <p>Implementations that load translation files read them from the folder of the language and all its subfolders,
- * the subfolders only organize the files.</p>
  */
 public abstract class Translator extends Manager.Type
 {

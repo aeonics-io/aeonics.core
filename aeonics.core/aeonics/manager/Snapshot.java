@@ -126,7 +126,8 @@ public abstract class Snapshot extends Manager.Type
 	
 	/**
 	 * Permanently removes a snapshot
-	 * @param snapshot the snapshot to remove
+	 * @param snapshot the snapshot to remove, exactly as listed by {@link #list()}
+	 * @throws IllegalArgumentException if the name is not an existing snapshot, nothing is removed then
 	 */
 	public abstract void remove(String snapshot);
 	
