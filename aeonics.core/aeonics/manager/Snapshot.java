@@ -81,7 +81,10 @@ public abstract class Snapshot extends Manager.Type
 	 * <p>Snapshots are always performed asynchronously and handlers are called sequentially.
 	 * When all {@link #onSnapshot(Consumer)} handlers have executed, the returned task will complete with the final snapshot name.</p>
 	 * 
-	 * @param suffix the snapshot suffix (will be sanitized to contain 0 to 30 alpha numerical characters a-zA-Z0-9)
+	 * <p>A null suffix is an empty suffix. Two snapshots created with the same suffix in the same second have the same name:
+	 * the second one overwrites the first.</p>
+	 * 
+	 * @param suffix the snapshot suffix (will be sanitized to contain 0 to 30 alpha numerical characters a-zA-Z0-9), null for none
 	 * @return the asynchronous snapshot task
 	 */
 	public abstract Task<String> create(String suffix);
