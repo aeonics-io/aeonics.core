@@ -724,6 +724,7 @@ public abstract class Network extends Manager.Type
 	/**
 	 * This class represents an established network connection ready read and write data.
 	 * <p>The {@link Connection#onReady()} callback will be called every time some data is available. You should then call {@link Connection#next()} to fetch the data.</p>
+	 * <p>A reader that cannot process more for now calls {@link Connection#pause()}, then {@link Connection#resume()} once it can.</p>
 	 * <p>Once and if the connection is closed, the {@link Connection#onClose()} callback will be called.</p>
 	 * <p>You may call the {@link Connection#close()} method to close the connection yourself.</p>
 	 */
@@ -788,7 +789,24 @@ public abstract class Network extends Manager.Type
 		 * @return whether or not some data is available
 		 */
 		public boolean hasNext();
-		
+
+		/**
+		 * Stops reading from the network: the data not read yet stays with the peer, which is held back by the
+		 * transport flow control, so a peer that sends more than is processed does not fill the memory.
+		 * The data already read stays available with {@link #next()}, and a read in progress may still add some.
+		 * <p>Pausing a paused or closed connection does nothing.</p>
+		 * @see #resume()
+		 */
+		public void pause();
+
+		/**
+		 * Resumes reading from the network after {@link #pause()}. When data already read is available,
+		 * {@link #onReady()} is triggered, so the reader does not wait for new data to come.
+		 * <p>Resuming a connection that is not paused only triggers {@link #onReady()} when data is available,
+		 * resuming a closed connection does nothing.</p>
+		 */
+		public void resume();
+
 		/**
 		 * Returns an iterator over the data read by this connection.
 		 * It may return a null element in case of thread concurrency.
