@@ -81,16 +81,16 @@ public abstract class Security extends Manager.Type
 	 * Produces a SHA-256 digest of the target input value.
 	 * <p>This is <b>not</b> intended for password hashing. Use {@link #hash(String, String)} for passwords.</p>
 	 * <p>This is typically used for lightweight key obfuscation and spread.</p>
-	 * @param value the input text to hash, null is hashed as an empty input
+	 * @param value the input text to hash, encoded as UTF-8, null is hashed as an empty input
 	 * @return the hashed value in hex format
 	 */
-	public String hash(String value) { return hash(value == null ? null : value.getBytes(StandardCharsets.ISO_8859_1)); }
+	public String hash(String value) { return hash(value == null ? null : value.getBytes(StandardCharsets.UTF_8)); }
 	
 	/**
 	 * Produces a SHA-256 digest of the target input value.
 	 * <p>This is <b>not</b> intended for password hashing. Use {@link #hash(String, String)} for passwords.</p>
 	 * <p>This is typically used for lightweight key obfuscation and spread.</p>
-	 * @param value the input bytes to hash, null is hashed as an empty input
+	 * @param value the raw input bytes to hash, taken as they are with no character interpretation, null is hashed as an empty input
 	 * @return the hashed value in hex format
 	 */
 	public String hash(byte[] value)
@@ -117,27 +117,30 @@ public abstract class Security extends Manager.Type
 	/**
 	 * Produces a strong cryptographic hash of the input value.
 	 * The underlying implementation is not enforced but the algorithm shall remain consistent to ensure backward compatibility over time.
+	 * The value and the salt are encoded as UTF-8.
 	 * @param value the input text to hash
 	 * @param salt the salt value (may be null but it is not recommended)
 	 * @return the hashed value in hex format
 	 */
-	public String hash(String value, String salt) { return hash(value == null ? null : value.getBytes(StandardCharsets.ISO_8859_1), salt == null ? null : salt.getBytes(StandardCharsets.ISO_8859_1), null); }
+	public String hash(String value, String salt) { return hash(value == null ? null : value.getBytes(StandardCharsets.UTF_8), salt == null ? null : salt.getBytes(StandardCharsets.UTF_8), null); }
 
 	/**
 	 * Produces a strong cryptographic hash of the input value with an explicit pepper.
 	 * The underlying implementation is not enforced but the algorithm shall remain consistent to ensure backward compatibility over time.
+	 * The value, the salt and the pepper are encoded as UTF-8.
 	 * @param value the input text to hash
 	 * @param salt the salt value (may be null but it is not recommended)
 	 * @param pepper the pepper value. If null, the implementation's default pepper is used (if configured).
 	 * @return the hashed value in hex format
 	 */
-	public String hash(String value, String salt, String pepper) { return hash(value == null ? null : value.getBytes(StandardCharsets.ISO_8859_1), salt == null ? null : salt.getBytes(StandardCharsets.ISO_8859_1), pepper == null ? null : pepper.getBytes(StandardCharsets.ISO_8859_1)); }
+	public String hash(String value, String salt, String pepper) { return hash(value == null ? null : value.getBytes(StandardCharsets.UTF_8), salt == null ? null : salt.getBytes(StandardCharsets.UTF_8), pepper == null ? null : pepper.getBytes(StandardCharsets.UTF_8)); }
 
 	/**
 	 * Produces a strong cryptographic hash of the input value.
 	 * Uses the implementation's default pepper if configured.
+	 * The value and the salt are raw bytes, taken as they are with no character interpretation.
 	 * The underlying implementation is not enforced but the algorithm shall remain consistent to ensure backward compatibility over time.
-	 * @param value the input text to hash
+	 * @param value the input to hash
 	 * @param salt the salt value (may be null but it is not recommended)
 	 * @return the hashed value in hex format
 	 */
@@ -145,8 +148,9 @@ public abstract class Security extends Manager.Type
 
 	/**
 	 * Produces a strong cryptographic hash of the input value with an explicit pepper.
+	 * The value, the salt and the pepper are raw bytes, taken as they are with no character interpretation.
 	 * The underlying implementation is not enforced but the algorithm shall remain consistent to ensure backward compatibility over time.
-	 * @param value the input text to hash
+	 * @param value the input to hash
 	 * @param salt the salt value (may be null but it is not recommended)
 	 * @param pepper the pepper value. If null, the implementation's default pepper is used (if configured).
 	 * @return the hashed value in hex format
@@ -155,18 +159,19 @@ public abstract class Security extends Manager.Type
 	
 	/**
 	 * Encrypts the given value with a strong symmetric key encryption method.
-	 * Use {@link #decrypt(String, String)} to recover the original value.
+	 * Use {@link #decrypt(String, String)} to recover the original value. The value and the key are encoded as UTF-8.
 	 * The underlying implementation is not enforced but the algorithm shall remain consistent to ensure backward compatibility over time.
 	 * @param value the input text to encrypt
 	 * @param key the symmetric key
 	 * @return the encrypted value in base64 format
 	 * @throws SecurityException if any error happens during encryption. For security purpose, the cause of the exception is discarded. 
 	 */
-	public String encrypt(String value, String key) { return encrypt(value == null ? null : value.getBytes(StandardCharsets.ISO_8859_1), key == null ? null : key.getBytes(StandardCharsets.ISO_8859_1)); }
+	public String encrypt(String value, String key) { return encrypt(value == null ? null : value.getBytes(StandardCharsets.UTF_8), key == null ? null : key.getBytes(StandardCharsets.UTF_8)); }
 	
 	/**
 	 * Encrypts the given value with a strong symmetric key encryption method.
-	 * Use {@link #decrypt(String, byte[])} to recover the original value.
+	 * Use {@link #decrypt(String, byte[])} to recover the original value. The value and the key are raw bytes, taken as they are
+	 * with no character interpretation.
 	 * The underlying implementation is not enforced but the algorithm shall remain consistent to ensure backward compatibility over time.
 	 * @param value the input to encrypt
 	 * @param key the symmetric key
@@ -199,16 +204,18 @@ public abstract class Security extends Manager.Type
 	
 	/**
 	 * Decrypts the given value to recover the original text that was encrypted with {@link #encrypt(String, String)}.
+	 * The key is encoded as UTF-8 and the recovered value is decoded as UTF-8.
 	 * The underlying implementation is not enforced but the algorithm shall remain consistent to ensure backward compatibility over time.
 	 * @param value the encrypted text to decrypt in base64 format
 	 * @param key the symmetric key
 	 * @return the original text
 	 * @throws SecurityException if any error happens during decryption, including a key mismatch. For security purpose, the cause of the exception is discarded.
 	 */
-	public String decrypt(String value, String key) { return new String(decrypt(value, key == null ? null : key.getBytes(StandardCharsets.ISO_8859_1))); }
+	public String decrypt(String value, String key) { return new String(decrypt(value, key == null ? null : key.getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8); }
 	
 	/**
-	 * Decrypts the given value to recover the original value that was encrypted with {@link #encrypt(String, String)}.
+	 * Decrypts the given value to recover the original value that was encrypted with {@link #encrypt(byte[], byte[])}.
+	 * The key and the recovered value are raw bytes, with no character interpretation.
 	 * The underlying implementation is not enforced but the algorithm shall remain consistent to ensure backward compatibility over time.
 	 * @param value the encrypted value to decrypt in base64 format
 	 * @param key the symmetric key
