@@ -316,7 +316,11 @@ public abstract class Security extends Manager.Type
 
 	/**
 	 * Checks whether the given user is currently locked from authentication.
-	 * A user may be locked for various reasons, including excessive failed authentication attempts or other security policies.
+	 * <p>Every authentication path must check the lock before it checks the credentials, and refuse a locked user without
+	 * checking them, so that no authentication can succeed during a lock.</p>
+	 * <p>A user is locked by a run of consecutive failed authentications (see {@link #recordFailedAuthentication(String)}).
+	 * {@link User#SYSTEM} and {@link User#ANONYMOUS} are never locked,
+	 * and a null or blank id is never locked.</p>
 	 * @param userId the user id to check
 	 * @return true if the user is currently locked and authentication should be rejected
 	 */
@@ -325,14 +329,19 @@ public abstract class Security extends Manager.Type
 	/**
 	 * Records a failed authentication attempt for the given user.
 	 * This applies to all authentication mechanisms including passwords, OTP, and other verification methods.
-	 * The implementation may apply rate limiting or other security measures based on accumulated failures.
+	 * <p>One failure never locks: a run of consecutive failures locks the user for a time that grows with each further
+	 * failure, up to a maximum. The run is forgotten once that maximum has elapsed since its last failure, and a
+	 * successful authentication resets it (see {@link #recordSuccessfulAuthentication(String)}). The implementation
+	 * sets the number of failures, the times and the maximum.</p>
+	 * <p>{@link User#SYSTEM} and {@link User#ANONYMOUS} are ignored,
+	 * and so is a null or blank id.</p>
 	 * @param userId the user id that failed authentication
 	 */
 	public abstract void recordFailedAuthentication(String userId);
 
 	/**
-	 * Records a successful authentication for the given user.
-	 * This applies to all authentication mechanisms and may reset any accumulated failed attempts or other security tracking.
+	 * Records a successful authentication for the given user: the run of failed attempts of that user is reset.
+	 * This applies to all authentication mechanisms.
 	 * @param userId the user id that successfully authenticated
 	 */
 	public abstract void recordSuccessfulAuthentication(String userId);
