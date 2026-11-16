@@ -1,5 +1,6 @@
 package aeonics.manager;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import aeonics.data.Data;
@@ -459,4 +460,39 @@ public abstract class Config extends Manager.Type
 	 * @return all parameters and their value grouped by entity type
 	 */
 	public abstract Map<String, Map<String, Data>> all();
+	
+	/**
+	 * Imports the environment variables, then the system properties, whose name starts with the given prefix (ignoring
+	 * case): a system property replaces an environment variable of the same name. Nothing else of the process
+	 * environment is imported, so each plugin imports its own prefix explicitly.
+	 * <p>The names are sanitized: <code>PREFIX_ENTITY_TYPE_NAME</code> becomes the parameter <code>prefix.entity.type &gt; name</code>.
+	 * An imported value whose parameter is not declared is not written to snapshots until a declaration says otherwise,
+	 * and a declaration checks it against its rules. A value that an existing declaration refuses is not imported: the
+	 * refusal is logged with the parameter name and the current value is kept.</p>
+	 * <p>This is meant for the boot (the LOAD phase), before a snapshot is restored: the restored values then take
+	 * precedence over the environment. A later import replaces the values in place.</p>
+	 * @param prefix the name prefix, for instance <code>AEONICS_</code>
+	 * @throws IllegalArgumentException if the prefix is null or blank: that would import the whole environment
+	 */
+	public void importEnvironment(String prefix)
+	{
+		if( prefix == null || prefix.isBlank() ) throw new IllegalArgumentException("A prefix is required to import the environment");
+		
+		Map<String, String> values = new LinkedHashMap<>();
+		for( Map.Entry<String, String> entry : System.getenv().entrySet() )
+			if( entry.getKey().regionMatches(true, 0, prefix, 0, prefix.length()) )
+				values.put(entry.getKey(), entry.getValue());
+		for( Map.Entry<Object, Object> entry : System.getProperties().entrySet() )
+			if( entry.getKey().toString().regionMatches(true, 0, prefix, 0, prefix.length()) )
+				values.put(entry.getKey().toString(), entry.getValue().toString());
+		
+		for( Map.Entry<String, String> entry : values.entrySet() )
+		{
+			String key = sanitize(entry.getKey());
+			if( key.isBlank() || key.replaceAll("\\.", "").isBlank() ) continue;
+			
+			try { set(key, entry.getValue()); }
+			catch(RuntimeException e) { Manager.of(Logger.class).warning(Config.class, "Configuration value {} not imported: {}", key, e.getMessage()); }
+		}
+	}
 }
