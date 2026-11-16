@@ -250,7 +250,7 @@ public abstract class Scheduler extends Manager.Type
 	 */
 	public void in(Consumer<ZonedDateTime> task, long delay)
 	{
-		at(task, ZonedDateTime.now().withNano(0).plus(delay, ChronoUnit.MILLIS));
+		at(task, ZonedDateTime.now().plus(delay, ChronoUnit.MILLIS));
 	}
 	
 	/**
