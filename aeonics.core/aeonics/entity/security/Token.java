@@ -72,12 +72,22 @@ public class Token implements Exportable
 	}
 	
 	/**
-	 * Restores a token from its {@link #export()} form.
-	 * @param data the exported data
+	 * Restores a token from its {@link #exportWithValue()} form.
+	 * @param data the exported data, value included
+	 * @throws IllegalArgumentException if the data is incomplete or mistyped: the user and the value must be non blank
+	 * texts, the start and the validity numbers, the scopes a list of texts; or if the user is ANONYMOUS or SYSTEM
 	 */
 	public Token(Data data)
 	{
-		if( data == null || !data.isMap() ) throw new IllegalArgumentException("Invalid token data: " + data);
+		// the message never holds the data: it contains the secret value
+		if( data == null || !data.isMap() ) throw new IllegalArgumentException("Invalid token data");
+		if( !data.get("user").isString() || data.asString("user").isBlank() ) throw new IllegalArgumentException("Invalid token data: the user is missing");
+		if( !data.get("value").isString() || data.asString("value").isBlank() ) throw new IllegalArgumentException("Invalid token data: the value is missing");
+		if( !data.get("epoch").isNumber() ) throw new IllegalArgumentException("Invalid token data: the start of validity is missing");
+		if( !data.get("validity").isNumber() ) throw new IllegalArgumentException("Invalid token data: the validity is missing");
+		if( !data.get("scopes").isList() ) throw new IllegalArgumentException("Invalid token data: the scopes are missing");
+		for( Data s : data.get("scopes") )
+			if( !s.isString() ) throw new IllegalArgumentException("Invalid token data: a scope is not a text");
 		
 		this.user = data.asString("user");
 		if( user.equals(User.ANONYMOUS.id()) || user.equals(User.SYSTEM.id()) ) throw new IllegalArgumentException("Invalid user");
@@ -221,6 +231,11 @@ public class Token implements Exportable
 		scopes.remove(scope);
 	}
 
+	/**
+	 * Exports this token without its secret value, so that it can be shown or logged safely.
+	 * @return the user, the start, the validity and the scopes of this token
+	 * @see #exportWithValue()
+	 */
 	public Data export()
 	{
 		Data scopes = Data.list();
@@ -228,9 +243,18 @@ public class Token implements Exportable
 		
 		return Data.map()
 			.put("user", user)
-			.put("value", value)
 			.put("epoch", epoch)
 			.put("validity", validity)
 			.put("scopes", scopes);
+	}
+	
+	/**
+	 * Exports this token with its secret value, to store it or to hand it to its owner. The result must never be logged.
+	 * {@link #Token(Data)} restores a token from this form.
+	 * @return the {@link #export()} form plus the value
+	 */
+	public Data exportWithValue()
+	{
+		return export().put("value", value);
 	}
 }

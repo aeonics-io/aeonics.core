@@ -76,6 +76,60 @@ public abstract class Snapshot extends Manager.Type
 	public static void onRestore(Consumer<Data> handler) { restoreCallback.then(new ModuleAwareBiConsumer(handler)); }
 	
 	/**
+	 * The callback run before the restore handlers
+	 */
+	protected static Callback<String, Snapshot> beforeRestoreCallback = new Callback<>(() -> Manager.of(Snapshot.class));
+	
+	/**
+	 * Adds an event handler that runs once before the restore handlers, when a restore starts.
+	 * <p>This is where what must not run on a partially restored system is stopped: the origins (servers,
+	 * schedules...) that receive or produce work.</p>
+	 * @param handler the handler, given the name of the snapshot being restored
+	 */
+	public static void beforeRestore(Consumer<String> handler) { beforeRestoreCallback.then((name, snapshot) -> handler.accept(name)); }
+	
+	/**
+	 * The callback run after the restore handlers
+	 */
+	protected static Callback<String, Snapshot> afterRestoreCallback = new Callback<>(() -> Manager.of(Snapshot.class));
+	
+	/**
+	 * Adds an event handler that runs once after all the restore handlers, when the whole snapshot is restored, even
+	 * when some restore handlers failed.
+	 * <p>This is where what was stopped before the restore is started again.</p>
+	 * @param handler the handler, given the name of the restored snapshot
+	 */
+	public static void afterRestore(Consumer<String> handler) { afterRestoreCallback.then((name, snapshot) -> handler.accept(name)); }
+	
+	/**
+	 * Whether a restore is in progress, between the before and the after restore handlers
+	 */
+	private volatile boolean restoring = false;
+	
+	/**
+	 * Returns whether a restore is in progress on this manager, between the before and the after restore handlers.
+	 * @return true while a restore is in progress
+	 */
+	public boolean restoring() { return restoring; }
+	
+	/**
+	 * Sets whether a restore is in progress, for the implementation that runs it.
+	 * @param value true when a restore starts, false when it ends
+	 */
+	protected void restoring(boolean value) { restoring = value; }
+	
+	/**
+	 * Returns whether a restore is in progress on the current snapshot manager. An origin created or updated during
+	 * a restore is not started on its own: it is started once the whole snapshot is restored.
+	 * @return true while a restore is in progress
+	 */
+	public static boolean isRestoring()
+	{
+		Snapshot snapshot = Manager.of(Snapshot.class);
+		return snapshot != null && snapshot.restoring();
+	}
+	
+	/**
 	 * Creates a new snapshot using the specified suffix while the prefix is usually the date of the snapshot.
 	 * 
 	 * <p>Snapshots are always performed asynchronously and handlers are called sequentially.
@@ -92,8 +146,9 @@ public abstract class Snapshot extends Manager.Type
 	/**
 	 * Checks if the specified snapshot exists and triggers the restore operation.
 	 * 
-	 * <p>Snapshots are always performed asynchronously and handlers are called sequentially.
-	 * When all {@link #onRestore(Consumer)} handlers have executed, the returned task will complete.</p>
+	 * <p>Snapshots are always performed asynchronously and handlers are called sequentially: the
+	 * {@link #beforeRestore(Consumer)} handlers, the {@link #onRestore(Consumer)} handlers, then the
+	 * {@link #afterRestore(Consumer)} handlers. When they have all executed, the returned task will complete.</p>
 	 * 
 	 * <p>The content of the snapshot is read before any handler runs: a snapshot the manager cannot or will not read
 	 * (encrypted without the matching key, not encrypted while the manager encrypts, or not valid) is refused and nothing

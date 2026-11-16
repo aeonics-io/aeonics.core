@@ -162,7 +162,7 @@ public abstract class Security extends Manager.Type
 	 * Use {@link #decrypt(String, String)} to recover the original value. The value and the key are encoded as UTF-8.
 	 * The underlying implementation is not enforced but the algorithm shall remain consistent to ensure backward compatibility over time.
 	 * @param value the input text to encrypt
-	 * @param key the symmetric key
+	 * @param key the symmetric key, used as given and not derived: it must be long and random, a short key is weak
 	 * @return the encrypted value in base64 format
 	 * @throws SecurityException if any error happens during encryption. For security purpose, the cause of the exception is discarded. 
 	 */
@@ -174,7 +174,7 @@ public abstract class Security extends Manager.Type
 	 * with no character interpretation.
 	 * The underlying implementation is not enforced but the algorithm shall remain consistent to ensure backward compatibility over time.
 	 * @param value the input to encrypt
-	 * @param key the symmetric key
+	 * @param key the symmetric key, used as given and not derived: it must be long and random, a short key is weak
 	 * @return the encrypted value in base64 format
 	 * @throws SecurityException if any error happens during encryption. For security purpose, the cause of the exception is discarded.
 	 */
@@ -207,7 +207,7 @@ public abstract class Security extends Manager.Type
 	 * The key is encoded as UTF-8 and the recovered value is decoded as UTF-8.
 	 * The underlying implementation is not enforced but the algorithm shall remain consistent to ensure backward compatibility over time.
 	 * @param value the encrypted text to decrypt in base64 format
-	 * @param key the symmetric key
+	 * @param key the symmetric key, used as given and not derived: it must be long and random, a short key is weak
 	 * @return the original text
 	 * @throws SecurityException if any error happens during decryption, including a key mismatch. For security purpose, the cause of the exception is discarded.
 	 */
@@ -218,7 +218,7 @@ public abstract class Security extends Manager.Type
 	 * The key and the recovered value are raw bytes, with no character interpretation.
 	 * The underlying implementation is not enforced but the algorithm shall remain consistent to ensure backward compatibility over time.
 	 * @param value the encrypted value to decrypt in base64 format
-	 * @param key the symmetric key
+	 * @param key the symmetric key, used as given and not derived: it must be long and random, a short key is weak
 	 * @return the original value
 	 * @throws SecurityException if any error happens during decryption, including a key mismatch. For security purpose, the cause of the exception is discarded.
 	 */
