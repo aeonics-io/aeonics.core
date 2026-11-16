@@ -95,8 +95,9 @@ public abstract class Snapshot extends Manager.Type
 	 * <p>Snapshots are always performed asynchronously and handlers are called sequentially.
 	 * When all {@link #onRestore(Consumer)} handlers have executed, the returned task will complete.</p>
 	 * 
-	 * <p>The content of the snapshot is read before any handler runs: a snapshot that cannot be read (encrypted without
-	 * the matching key, or not valid) is refused and nothing is restored.</p>
+	 * <p>The content of the snapshot is read before any handler runs: a snapshot the manager cannot or will not read
+	 * (encrypted without the matching key, not encrypted while the manager encrypts, or not valid) is refused and nothing
+	 * is restored.</p>
 	 * 
 	 * @param snapshot the snapshot name, exactly as listed by {@link #list()}
 	 * @return the asynchronous restore task
