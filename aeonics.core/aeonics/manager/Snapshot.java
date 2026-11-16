@@ -107,21 +107,50 @@ public abstract class Snapshot extends Manager.Type
 	public abstract Task<Void> restore(String snapshot);
 	
 	/**
-	 * Uploads a snapshot in this system.
+	 * Uploads a plain snapshot in this system, as {@link #upload(byte[], String)} without a key.
 	 * 
 	 * @param snapshot the snapshot content
 	 * @throws IllegalArgumentException if the snapshot is not compatible with this system
 	 */
-	public abstract void upload(byte[] snapshot);
+	public void upload(byte[] snapshot) { upload(snapshot, null); }
 	
 	/**
-	 * Downloads a snapshot.
+	 * Uploads a snapshot in this system, as produced by {@link #download(String, String)}.
+	 * 
+	 * <p>A snapshot encrypted for the transfer is decrypted with the given key. The whole content is read and checked
+	 * before anything is stored, and it is then stored as this system stores its own snapshots: encrypted with the
+	 * snapshot key of this system, which the uploader does not need to know, or in plain text without one.</p>
+	 * 
+	 * @param snapshot the snapshot content
+	 * @param key the key the snapshot was encrypted with for the transfer, or null (or blank) for a plain snapshot
+	 * @throws IllegalArgumentException if the snapshot is not compatible with this system, or cannot be decrypted with
+	 * the given key: nothing is stored
+	 */
+	public abstract void upload(byte[] snapshot, String key);
+	
+	/**
+	 * Downloads a plain snapshot, as {@link #download(String, String)} without a key.
 	 * 
 	 * @param snapshot the snapshot name, exactly as listed by {@link #list()}
-	 * @return the opaque snapshot content
+	 * @return the snapshot content
 	 * @throws IllegalArgumentException if the name is not an existing snapshot exactly as listed by {@link #list()}
 	 */
-	public abstract byte[] download(String snapshot);
+	public byte[] download(String snapshot) { return download(snapshot, null); }
+	
+	/**
+	 * Downloads a snapshot, encrypted for the transfer with the given key, or in plain text without one.
+	 * 
+	 * <p>The snapshot is read with the snapshot key of this system and written again for the transfer, so the
+	 * downloader never needs to know the key of this system, and the download can be uploaded on any system with the
+	 * same transfer key.</p>
+	 * 
+	 * @param snapshot the snapshot name, exactly as listed by {@link #list()}
+	 * @param key the key to encrypt the download with, or null (or blank) for a plain download
+	 * @return the snapshot content
+	 * @throws IllegalArgumentException if the name is not an existing snapshot exactly as listed by {@link #list()}
+	 * @throws IllegalStateException if the stored snapshot cannot be read
+	 */
+	public abstract byte[] download(String snapshot, String key);
 	
 	/**
 	 * Lists all available snapshots
