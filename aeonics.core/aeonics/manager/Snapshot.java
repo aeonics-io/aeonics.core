@@ -1,6 +1,7 @@
 package aeonics.manager;
 
 import java.util.Collection;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import aeonics.data.Data;
 import aeonics.manager.Executor.Task;
@@ -102,21 +103,31 @@ public abstract class Snapshot extends Manager.Type
 	public static void afterRestore(Consumer<String> handler) { afterRestoreCallback.then((name, snapshot) -> handler.accept(name)); }
 	
 	/**
-	 * Whether a restore is in progress, between the before and the after restore handlers
+	 * Whether a restore is in progress, from the call to restore until the after restore handlers
 	 */
-	private volatile boolean restoring = false;
+	private final AtomicBoolean restoring = new AtomicBoolean(false);
 	
 	/**
-	 * Returns whether a restore is in progress on this manager, between the before and the after restore handlers.
+	 * Returns whether a restore is in progress on this manager, from the call to restore until the after restore
+	 * handlers.
 	 * @return true while a restore is in progress
 	 */
-	public boolean restoring() { return restoring; }
+	public boolean restoring() { return restoring.get(); }
 	
 	/**
-	 * Sets whether a restore is in progress, for the implementation that runs it.
-	 * @param value true when a restore starts, false when it ends
+	 * Marks a restore as started, for the implementation that runs it. Only one restore runs at a time: another one is
+	 * refused while one is in progress, never queued.
+	 * @throws IllegalStateException if a restore is already in progress
 	 */
-	protected void restoring(boolean value) { restoring = value; }
+	protected void beginRestore()
+	{
+		if( !restoring.compareAndSet(false, true) ) throw new IllegalStateException("A restore is already in progress");
+	}
+	
+	/**
+	 * Marks the restore in progress as finished, for the implementation that runs it.
+	 */
+	protected void endRestore() { restoring.set(false); }
 	
 	/**
 	 * Returns whether a restore is in progress on the current snapshot manager. An origin created or updated during
@@ -157,7 +168,8 @@ public abstract class Snapshot extends Manager.Type
 	 * @param snapshot the snapshot name, exactly as listed by {@link #list()}
 	 * @return the asynchronous restore task
 	 * @throws IllegalArgumentException if the name is not an existing snapshot exactly as listed by {@link #list()}
-	 * @throws IllegalStateException if the snapshot content cannot be read, nothing is restored
+	 * @throws IllegalStateException if the snapshot content cannot be read, or if another restore is in progress (a
+	 * restore is never queued): nothing is restored
 	 */
 	public abstract Task<Void> restore(String snapshot);
 	
