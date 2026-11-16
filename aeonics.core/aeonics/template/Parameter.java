@@ -125,6 +125,28 @@ public class Parameter implements Documented
 	public <P extends Parameter> P bindable(boolean value) { bindable = value; return (P)this; }
 	
 	/**
+	 * Whether or not the value of this parameter is written to snapshots
+	 */
+	private boolean snapshotable = true;
+	/**
+	 * Returns whether or not the value of this parameter is written to snapshots.
+	 * @return whether or not the value of this parameter is written to snapshots
+	 * @see #snapshotable(boolean)
+	 */
+	public boolean snapshotable() { return snapshotable; }
+	/**
+	 * Sets whether or not the value of this parameter is written to snapshots.
+	 * <p>This applies to configuration parameters declared in the {@link Config} manager: a value that is not
+	 * snapshotable is left out of snapshots entirely, name included, so it is lost on restart unless supplied again
+	 * (command line, environment, system properties). Sensitive values such as private keys should not be snapshotable.
+	 * A configuration value whose parameter was never declared is not snapshotable until a declaration says otherwise.</p>
+	 * @param <P> this parameter type
+	 * @param value whether or not to write the value to snapshots, true by default
+	 * @return this
+	 */
+	public <P extends Parameter> P snapshotable(boolean value) { snapshotable = value; return (P)this; }
+	
+	/**
 	 * Validates the provided value against the {@link #validator()} of this parameter.
 	 * A missing value is checked as the {@link #defaultValue()}, an explicit value, empty included, is checked as given.
 	 * @param value the value to validate
@@ -405,6 +427,7 @@ public class Parameter implements Documented
 	{
 		return Documented.super.export()
 			.put("bindable", bindable())
+			.put("snapshotable", snapshotable())
 			.put("defaultValue", defaultValue())
 			.put("optional", optional())
 			.put("min", min())
