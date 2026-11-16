@@ -10,6 +10,7 @@ import aeonics.manager.Manager;
 import aeonics.manager.Scheduler;
 import aeonics.manager.Scheduler.Cron;
 import aeonics.manager.Scheduler.Task;
+import aeonics.manager.Snapshot;
 import aeonics.template.Parameter;
 import aeonics.util.Functions.Consumer;
 
@@ -120,7 +121,7 @@ public class Scheduled extends Origin
 				// the cron exists even when the rule is refused, so that a later update can set a valid one
 				((Scheduled.Type)instance).cron.rule(instance.valueOf("rule").asString());
 					
-				if( Manager.of(Lifecycle.class).phase() == Lifecycle.Phase.RUN )
+				if( Manager.of(Lifecycle.class).phase() == Lifecycle.Phase.RUN && !Snapshot.isRestoring() )
 					((Scheduled.Type)instance).start();
 			})
 			.onUpdate((data, instance) -> 
