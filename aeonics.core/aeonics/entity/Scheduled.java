@@ -122,8 +122,10 @@ public class Scheduled extends Origin
 			.description("This data origin is triggered automatically at regular interval.")
 			.add(new Parameter("rule")
 				.summary("Recurring rule")
-				.description("The recurrence is defined by a RFC-5545 RRULE and DTSART string.")
-				.format(Parameter.Format.TEXT))
+				.description("The recurrence is defined by an RFC-5545 RRULE. A rule that is not a valid RRULE is refused, and a blank rule means no schedule.")
+				.format(Parameter.Format.TEXT)
+				// a rule that throws is a refused value
+				.rule((rule) -> { Cron.check(rule); return true; }))
 			.onCreate((data, instance) -> 
 			{
 				((Scheduled.Type)instance).cron = new Cron() { }
@@ -133,8 +135,8 @@ public class Scheduled extends Origin
 					.start(ZonedDateTime.now().withNano(0));
 				// the cron is registered when the origin starts, not at its creation
 				((Scheduled.Type)instance).withdraw();
-				// the cron exists even when the rule is refused, so that a later update can set a valid one: the origin
-				// still starts, and runs once a valid rule is set
+				// the template refuses an invalid rule before this runs: what can still fail here (parameter validation
+				// turned off) is logged, and the origin still starts with no schedule until a valid rule is set
 				try { ((Scheduled.Type)instance).cron.rule(instance.valueOf("rule").asString()); }
 				catch(Exception e) { Manager.of(Logger.class).warning(Scheduled.class, e); }
 					

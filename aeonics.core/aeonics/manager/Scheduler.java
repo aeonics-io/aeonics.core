@@ -72,6 +72,18 @@ public abstract class Scheduler extends Manager.Type
 	 */
 	public abstract static class Cron extends Item<Cron.Type>
 	{
+		/**
+		 * Checks a scheduling rule as defined by the "RRULE" component of RFC-5545, before it is used.
+		 * A null or blank rule means no schedule and is accepted; any other rule must be accepted by the parser.
+		 * @param rule the scheduling rule
+		 * @throws RuntimeException if the parser refuses the rule
+		 */
+		public static void check(String rule)
+		{
+			if( rule == null || rule.isBlank() ) return;
+			new RRULE(rule, null);
+		}
+		
 		@SuppressWarnings("unchecked")
 		public static class Type extends Entity implements Consumer<ZonedDateTime>
 		{
@@ -166,7 +178,23 @@ public abstract class Scheduler extends Manager.Type
 			 * @param rrule the scheduling rule
 			 * @return this for chaining
 			 */
-			public <R extends Type> R rule(String rrule) { this.rrule = rrule; reset(); return (R)this; }
+			public <R extends Type> R rule(String rrule)
+			{
+				try { check(rrule); }
+				catch(RuntimeException e)
+				{
+					synchronized(this)
+					{
+						this.rrule = null;
+						iterator = null;
+						next = null;
+					}
+					throw e;
+				}
+				this.rrule = rrule;
+				reset();
+				return (R)this;
+			}
 			
 			/**
 			 * Hardcoded value of the entity category to the {@link Cron} class
