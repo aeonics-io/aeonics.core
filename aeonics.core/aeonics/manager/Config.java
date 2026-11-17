@@ -462,11 +462,25 @@ public abstract class Config extends Manager.Type
 	public abstract Map<String, Map<String, Data>> all();
 	
 	/**
+	 * Whether a sanitized type or parameter name has no empty part: not blank, and no leading, trailing or double dot.
+	 * @param name the sanitized name
+	 * @return true if the name is well formed
+	 */
+	private static boolean wellFormed(String name)
+	{
+		return !name.isEmpty() && !name.startsWith(".") && !name.endsWith(".") && !name.contains("..");
+	}
+	
+	/**
 	 * Imports the environment variables, then the system properties, whose name starts with the given prefix (ignoring
 	 * case): a system property replaces an environment variable of the same name. Nothing else of the process
 	 * environment is imported, so each plugin imports its own prefix explicitly.
-	 * <p>The names are sanitized: <code>PREFIX_ENTITY_TYPE_NAME</code> becomes the parameter <code>prefix.entity.type &gt; name</code>.
-	 * An imported value whose parameter is not declared is not written to snapshots until a declaration says otherwise,
+	 * <p>A double underscore separates the entity type from the parameter name, and each side is sanitized (a single
+	 * underscore becomes a dot): <code>PREFIX_ENTITY_TYPE__PARAMETER_NAME</code> becomes the parameter
+	 * <code>parameter.name</code> of the entity type <code>prefix.entity.type</code>. The same name works as an
+	 * environment variable and as a system property. A name without a double underscore is not a configuration value
+	 * and is not imported (secrets read directly by their name, for one).</p>
+	 * <p>An imported value whose parameter is not declared is not written to snapshots until a declaration says otherwise,
 	 * and a declaration checks it against its rules. A value that an existing declaration refuses is not imported: the
 	 * refusal is logged with the parameter name and the current value is kept.</p>
 	 * <p>This is meant for the boot (the LOAD phase), before a snapshot is restored: the restored values then take
@@ -488,9 +502,20 @@ public abstract class Config extends Manager.Type
 		
 		for( Map.Entry<String, String> entry : values.entrySet() )
 		{
-			String key = sanitize(entry.getKey());
-			if( key.isBlank() || key.replaceAll("\\.", "").isBlank() ) continue;
+			String name = entry.getKey();
+			// the type always extends past the prefix
+			int boundary = name.indexOf("__", prefix.length());
+			if( boundary < 0 ) continue;
 			
+			String type = sanitize(name.substring(0, boundary));
+			String parameter = sanitize(name.substring(boundary + 2));
+			if( !wellFormed(type) || !wellFormed(parameter) )
+			{
+				Manager.of(Logger.class).warning(Config.class, "Configuration value {} not imported: the entity type or the parameter name is empty or has an empty part", name);
+				continue;
+			}
+			
+			String key = implodeName(type, parameter);
 			try { set(key, entry.getValue()); }
 			catch(RuntimeException e) { Manager.of(Logger.class).warning(Config.class, "Configuration value {} not imported: {}", key, e.getMessage()); }
 		}
