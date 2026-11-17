@@ -1132,10 +1132,7 @@ public class StringUtils
 	 */
 	public static String toHexLower(byte[] data)
 	{
-		StringBuilder sb = new StringBuilder();
-        for( int i = 0; i < data.length; i++ )
-            sb.append(String.format("%02x", data[i]));
-        return sb.toString();
+		return encodeHex(data, "0123456789abcdef");
 	}
 	
 	/**
@@ -1145,10 +1142,24 @@ public class StringUtils
 	 */
 	public static String toHexUpper(byte[] data)
 	{
-		StringBuilder sb = new StringBuilder();
-        for( int i = 0; i < data.length; i++ )
-            sb.append(String.format("%02X", data[i]));
-        return sb.toString();
+		return encodeHex(data, "0123456789ABCDEF");
+	}
+	
+	/**
+	 * Returns a hex string representation of the input data with the given digits
+	 * @param data the input data
+	 * @param digits the 16 hex digits, in order
+	 * @return continuous hex string
+	 */
+	private static String encodeHex(byte[] data, String digits)
+	{
+		char[] hex = new char[data.length * 2];
+		for( int i = 0; i < data.length; i++ )
+		{
+			hex[i * 2] = digits.charAt((data[i] >>> 4) & 0x0F);
+			hex[i * 2 + 1] = digits.charAt(data[i] & 0x0F);
+		}
+		return new String(hex);
 	}
 	
 	/**
