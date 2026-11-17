@@ -233,6 +233,12 @@ public abstract class Snapshot extends Manager.Type
 	public abstract void remove(String snapshot);
 	
 	/**
+	 * Permanently removes every snapshot, and anything else the snapshot store holds.
+	 * Without a snapshot store, there is nothing to remove.
+	 */
+	public abstract void clear();
+	
+	/**
 	 * Checks if a snapshot exists
 	 * @param snapshot the snapshot to check, exactly as listed by {@link #list()}
 	 * @return true if the name is exactly a listed snapshot, false otherwise

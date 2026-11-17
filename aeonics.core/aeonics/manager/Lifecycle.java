@@ -63,7 +63,9 @@ import aeonics.util.Callback.Once;
  * 		<li>{@link Phase#SHUTDOWN}: when the system is requested to stop, the shutdown phase begins.
  * 			<ol>
  * 				<li><b>before:</b> you may handle some business logic before other elements apply their shutdown sequence.</li>
- * 				<li><b>during:</b> all executor tasks are being terminated, the network is closing and everything gets ready for shutdown.</li>
+ * 				<li><b>during:</b> the scheduler and the origins are stopped, so that no new work starts (an origin started again is
+ * 					stopped in the after stage). The executor keeps running
+ * 					for the last tasks of the shutdown, and a task already running may still complete.</li>
  * 				<li><b>after:</b> in this stage, you shall not use any managers, registry or factory anymore.
  * 					The logger is falling back to stdout and all remaining {@link Origin} entities are stopped.</li>
  * 			</ol>
