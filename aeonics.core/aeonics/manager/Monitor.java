@@ -532,6 +532,7 @@ public abstract class Monitor extends Manager.Type
 	/**
 	 * Returns the counter and accumulated value of the specified metric.
 	 * Levels may be <code>null</code> to specify a wildcard value for that level (meaning all).
+	 * A level with no matching metric below it is left out of the report.
 	 * <p><b>Levels should ideally always be alphanumeric lower case to account for case invariant or other remote monitoring systems</b></p>
 	 * @param level1 the first hyerarchy level (usually an entity category)
 	 * @param level2 the second hyerarchy level (usually the entity class name)
