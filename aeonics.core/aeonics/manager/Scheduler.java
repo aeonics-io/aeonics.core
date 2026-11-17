@@ -76,10 +76,10 @@ public abstract class Scheduler extends Manager.Type
 		public static class Type extends Entity implements Consumer<ZonedDateTime>
 		{
 			/**
-			 * Cron tasks are internal by default
+			 * Cron tasks are internal by default. Like any internal entity, a cron is removed from the {@link Registry}
+			 * only once its owner cleared that flag.
 			 */
-			@Override
-			public boolean internal() { return true; }
+			{ internal(true); }
 			
 			/**
 			 * Grab the task name (user defined) instead of the Cron object name, if applicable
@@ -94,7 +94,7 @@ public abstract class Scheduler extends Manager.Type
 			}
 			
 			/**
-			 * Cron tasks are not included in snapshots by default
+			 * Cron tasks are code: they are never included in snapshots
 			 */
 			@Override
 			public Snapshotable.SnapshotMode snapshotMode() { return SnapshotMode.NONE; }
