@@ -27,7 +27,7 @@ public abstract class Timeout extends Manager.Type
 	 * The target object is kept as a weak reference.
 	 * 
 	 * Once the delay is reached then the {@link #onExpire} callback will be triggered with the target.
-	 * If the target is not valid anymore, then the callback is never called and this tracker instance is subject to removal from the timeout watch list.
+	 * If the target was garbage collected, then the callback is never called and this tracker instance is subject to removal from the timeout watch list.
 	 * 
 	 * If the delay is <code>&lt; 0</code> then this tracker is considered cancelled and is subject to removal from the timeout watch list.
 	 * @see #delay()
@@ -40,7 +40,7 @@ public abstract class Timeout extends Manager.Type
 		 * The target element may be null in which case it is the responsibility of the caller to perform the specified logic upon {@link #onExpire()}.
 		 * @param target the target element
 		 */
-		protected Tracker(T target) { this.target = new WeakReference<T>(target); }
+		protected Tracker(T target) { this.target = target == null ? null : new WeakReference<T>(target); }
 		
 		/**
 		 * Creates a target instance with the specified element.
@@ -48,7 +48,7 @@ public abstract class Timeout extends Manager.Type
 		 * @param name the tracker name
 		 * @param target the target element
 		 */
-		protected Tracker(String name, T target) { this.name = name; this.target = new WeakReference<T>(target); }
+		protected Tracker(String name, T target) { this.name = name; this.target = target == null ? null : new WeakReference<T>(target); }
 		
 		/**
 		 * Creates a target instance with a null element.
@@ -73,7 +73,7 @@ public abstract class Timeout extends Manager.Type
 		public Tracker<T> name(String value) { this.name = value; return this; }
 		
 		/**
-		 * Target element
+		 * Target element, null for a tracker created without one
 		 */
 		private WeakReference<T> target;
 		/**
@@ -81,6 +81,13 @@ public abstract class Timeout extends Manager.Type
 		 * @return the target element
 		 */
 		public T target() { return target == null ? null : target.get(); }
+		
+		/**
+		 * Returns whether the target was garbage collected: this tracker was created with a target element that is gone.
+		 * A tracker created without a target never loses it, and its {@link #onExpire()} handlers are called on expiry.
+		 * @return true if the target was lost
+		 */
+		public boolean lost() { return target != null && target.get() == null; }
 		
 		/**
 		 * Returns the delay in milliseconds after which this element expires.
