@@ -160,6 +160,8 @@ public abstract class Scheduler extends Manager.Type
 			
 			/**
 			 * Sets the scheduling rule as defined by the "RRULE" component of RFC-5545.
+			 * <p>A rule that cannot be parsed is refused: the cron is parked with no schedule (no rule and no next
+			 * occurrence) until a valid rule is set, and the error is thrown.</p>
 			 * @param <R> this
 			 * @param rrule the scheduling rule
 			 * @return this for chaining
@@ -175,6 +177,7 @@ public abstract class Scheduler extends Manager.Type
 			/**
 			 * Resets and recomputes occurences of this task based on the {@link #rule()}.
 			 * This will potentially reset the {@link #next(boolean)} occurence.
+			 * @throws RuntimeException if the rule is refused: the cron is then parked with no schedule
 			 * @see #next(boolean)
 			 */
 			public void reset()
@@ -193,10 +196,21 @@ public abstract class Scheduler extends Manager.Type
 				{
 					if( rr.isBlank() ) return;
 					
-					RRULE rrule = new RRULE(rule(), start());
-					ZonedDateTime now = ZonedDateTime.now().withNano(0).plusSeconds(rrule.freq == RRULE.Freq.SECONDLY ? 0 : 5);
-					iterator = rrule.iterator(from.isAfter(now) ? from : now);
-					next = iterator.next();
+					try
+					{
+						RRULE rrule = new RRULE(rule(), start());
+						ZonedDateTime now = ZonedDateTime.now().withNano(0).plusSeconds(rrule.freq == RRULE.Freq.SECONDLY ? 0 : 5);
+						iterator = rrule.iterator(from.isAfter(now) ? from : now);
+						next = iterator.next();
+					}
+					catch(RuntimeException e)
+					{
+						// a refused rule parks the cron with no schedule, rather than keeping the previous one
+						this.rrule = null;
+						iterator = null;
+						next = null;
+						throw e;
+					}
 				}
 			}
 			
@@ -209,11 +223,13 @@ public abstract class Scheduler extends Manager.Type
 			 */
 			public ZonedDateTime next(boolean future)
 			{
-				if( iterator == null ) return null;
+				// read once: a concurrent rule change may clear the iterator
+				Iterator<ZonedDateTime> it = iterator;
+				if( it == null ) return null;
 				if( future )
 				{
 					ZonedDateTime now = ZonedDateTime.now().withNano(0);
-					do { next = iterator.next(); }
+					do { next = it.next(); }
 					while( next != null && next.isBefore(now) );
 				}
 				return next;
