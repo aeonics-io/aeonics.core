@@ -86,7 +86,7 @@ public class Hardware
 		 * This value cannot be changed after it has been accessed for the first time.
 		 * 
 		 * <p>The core limit is defined to refrain the system from using all available cores using the
-		 * <code>AEONICS_HARDWARE_CPU_LIMIT</code> startup parameter, environment variable or {@link Config} property depending on which is set.
+		 * <code>AEONICS_HARDWARE__CPU_LIMIT</code> startup parameter, environment variable or {@link Config} property depending on which is set.
 		 * If the value is not set, the {@link Runtime#availableProcessors()} value is used.
 		 * </p>
 		 * <p>This limit is provided as a user-defined hint on the desired cpu limit which is usually proportional to the number of worker threads in the system. 
@@ -106,13 +106,13 @@ public class Hardware
 				if( limit > 0 ) return limit;
 				
 				String value = null;
-				if( Manager.of(Config.class) != null ) value = Manager.of(Config.class).get("AEONICS_HARDWARE_CPU:LIMIT").asString();
-				if( value == null || value.isBlank() ) value = System.getProperty("AEONICS_HARDWARE_CPU_LIMIT");
-				if( value == null || value.isBlank() ) value = System.getenv("AEONICS_HARDWARE_CPU_LIMIT");
+				if( Manager.of(Config.class) != null ) value = Manager.of(Config.class).get("aeonics.hardware:cpu.limit").asString();
+				if( value == null || value.isBlank() ) value = System.getProperty("AEONICS_HARDWARE__CPU_LIMIT");
+				if( value == null || value.isBlank() ) value = System.getenv("AEONICS_HARDWARE__CPU_LIMIT");
 				if( value == null || value.isBlank() ) value = "" + Runtime.getRuntime().availableProcessors();
 				try { Integer.parseInt(value); } catch(Exception e) { value = "" + Runtime.getRuntime().availableProcessors(); }
 				limit = Integer.parseInt(value);
-				System.setProperty("AEONICS_HARDWARE_CPU_LIMIT", ""+limit);
+				System.setProperty("AEONICS_HARDWARE__CPU_LIMIT", ""+limit);
 				
 				return limit;
 			}

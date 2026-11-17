@@ -47,12 +47,12 @@ public class Main extends Plugin
 		// TEMPORARY CONSOLE LOGGER
 		// =============================
 		
-		String level = System.getProperty("AEONICS_MANAGER_LOGGER_LEVEL");
-		if( level == null || level.isBlank() ) level = System.getenv("AEONICS_MANAGER_LOGGER_LEVEL");
+		String level = System.getProperty("AEONICS_MANAGER_LOGGER__LEVEL");
+		if( level == null || level.isBlank() ) level = System.getenv("AEONICS_MANAGER_LOGGER__LEVEL");
 		if( level == null || level.isBlank() ) level = "700";
 		try { Integer.parseInt(level); } catch(Exception e) { level = "700"; }
 		int initialLevel = Integer.parseInt(level);
-		System.setProperty("AEONICS_MANAGER_LOGGER_LEVEL", ""+initialLevel);
+		System.setProperty("AEONICS_MANAGER_LOGGER__LEVEL", ""+initialLevel);
 
 		try
 		{
