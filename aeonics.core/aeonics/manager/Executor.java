@@ -1,7 +1,10 @@
 package aeonics.manager;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -294,8 +297,11 @@ public abstract class Executor extends Manager.Type
 	
 	/**
 	 * Called when a task fails, on the thread that ran it, whatever the way it was scheduled (a task submitted to
-	 * a pool, or one depending on another task). The default does nothing: implementations may track the failures
-	 * of their pools here.
+	 * a pool, or one depending on another task). A failure is reported once, where it happens: a handler that
+	 * passes on the failure it received (rethrown as is, wrapped, or one of its causes) does not report it again.
+	 * A failure that no task threw (a task failed or cancelled from outside, an already failed task) is not
+	 * reported, nor is a handler that passes it on. The default does nothing: implementations may track the
+	 * failures of their pools here.
 	 * @param error the failure of the task
 	 */
 	protected void onFailure(Throwable error) { }
@@ -406,6 +412,34 @@ public abstract class Executor extends Manager.Type
 		}
 		
 		/**
+		 * Whether a handler that received a failure throws that same failure on: as is, wrapped, or one of its
+		 * causes. The thrown failure and its causes then share a failure with the received one and its causes.
+		 * @param thrown what the handler throws
+		 * @param received the failure the handler received, may be null
+		 * @return true if the thrown failure is the received one passed on
+		 */
+		private static boolean passedOn(Throwable thrown, Throwable received)
+		{
+			if( received == null ) return false;
+			Set<Throwable> chain = chain(received);
+			for( Throwable t : chain(thrown) )
+				if( chain.contains(t) ) return true;
+			return false;
+		}
+		
+		/**
+		 * Returns a failure and its causes, each once: a cause chain may loop.
+		 * @param error the failure
+		 * @return the failure and its causes, compared by identity
+		 */
+		private static Set<Throwable> chain(Throwable error)
+		{
+			Set<Throwable> chain = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+			while( error != null && chain.add(error) ) error = error.getCause();
+			return chain;
+		}
+		
+		/**
 		 * Wraps the spcified task to add {@link Logger} and {@link Monitor} support.
 		 * @param <T> the return type
 		 * @param task the task to wrap
@@ -481,13 +515,17 @@ public abstract class Executor extends Manager.Type
 				try { return task.apply(t, e); }
 				catch(Exception x)
 				{
-					failure(x);
-					Manager.of(Logger.class).warning(Executor.class, x);
+					// a failure passed on is reported once, where it happened
+					if( !passedOn(x, e) )
+					{
+						failure(x);
+						Manager.of(Logger.class).warning(Executor.class, x);
+					}
 					throw new RuntimeException(x);
 				}
 				catch(Error x)
 				{
-					failure(x);
+					if( !passedOn(x, e) ) failure(x);
 					throw x;
 				}
 				finally
@@ -629,16 +667,15 @@ public abstract class Executor extends Manager.Type
 		 */
 		public Task<T> or(aeonics.util.Functions.Function<Throwable, ? extends T> task)
 		{
-			if( executor == null ) return new Task<T>(future.exceptionally(wrap(task)));
-			
 			// CompletableFuture.exceptionallyAsync does not exist in JRE11
-			// so use handleAsync instead
-						
-			return new Task<T>(future.handleAsync(wrap((v, e) ->
+			// so use handle instead, which also gives the handler wrapper the failure it received
+			BiFunction<T, Throwable, T> handler = wrap((v, e) ->
 			{
 				if( e != null ) return task.apply(e);
 				else return v;
-			}), executor), executor);
+			});
+			if( executor == null ) return new Task<T>(future.handle(handler));
+			return new Task<T>(future.handleAsync(handler, executor), executor);
 		}
 		
 		/**
