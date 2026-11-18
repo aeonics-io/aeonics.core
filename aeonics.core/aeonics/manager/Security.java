@@ -130,7 +130,7 @@ public abstract class Security extends Manager.Type
 	 * The value, the salt and the pepper are encoded as UTF-8.
 	 * @param value the input text to hash
 	 * @param salt the salt value (may be null but it is not recommended)
-	 * @param pepper the pepper value. If null, the implementation's default pepper is used (if configured).
+	 * @param pepper the pepper value. If null or empty, the implementation's default pepper is used (if configured).
 	 * @return the hashed value in hex format
 	 */
 	public String hash(String value, String salt, String pepper) { return hash(value == null ? null : value.getBytes(StandardCharsets.UTF_8), salt == null ? null : salt.getBytes(StandardCharsets.UTF_8), pepper == null ? null : pepper.getBytes(StandardCharsets.UTF_8)); }
@@ -152,7 +152,7 @@ public abstract class Security extends Manager.Type
 	 * The underlying implementation is not enforced but the algorithm shall remain consistent to ensure backward compatibility over time.
 	 * @param value the input to hash
 	 * @param salt the salt value (may be null but it is not recommended)
-	 * @param pepper the pepper value. If null, the implementation's default pepper is used (if configured).
+	 * @param pepper the pepper value. If null or empty, the implementation's default pepper is used (if configured).
 	 * @return the hashed value in hex format
 	 */
 	public abstract String hash(byte[] value, byte[] salt, byte[] pepper);
@@ -447,6 +447,7 @@ public abstract class Security extends Manager.Type
 	 * @param exclusive whether or not other tokens for the same user should be revoked (regardless of the scopes)
 	 * @param scopes the list of scopes, must not be null or empty
 	 * @return a token that can be used to uniquely identify the provided user, or null if the token could not be generated
+	 * @throws IllegalArgumentException if the user or the scopes are not valid
 	 */
 	public abstract Token generateToken(User.Type user, long validity, boolean exclusive, String... scopes);
 	
@@ -460,7 +461,7 @@ public abstract class Security extends Manager.Type
 	 * even 10^15 attempts against 10^5 valid tokens yields a probability of approximately 10^-57.</p>
 	 * @param token the token value, must not be null
 	 * @param reset whether or not to reset the optional time-based validity of this for this token
-	 * @return the matching token instance or null if no token matches
+	 * @return the matching token instance or null if no token matches, or if its user no longer exists or is deactivated
 	 */
 	public abstract Token authenticate(String token, boolean reset);
 	
