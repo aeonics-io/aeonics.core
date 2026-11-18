@@ -973,12 +973,18 @@ public abstract class Step extends Item<Step.Type>
 			 */
 			public <T extends NetworkServer> T connect(Supplier<Network.Server> connecter) { this.connect = connecter; return (T) this; }
 
+			/**
+			 * Counts the starts and stops: a retry scheduled before a stop or a new start is dropped.
+			 */
+			private long generation = 0;
+			
 			@Override
 			public void start()
 			{
 				synchronized(this)
 				{
 					if( !stopped() ) return;
+					generation++;
 					starting(true);
 					start2();
 				}
@@ -991,34 +997,37 @@ public abstract class Step extends Item<Step.Type>
 					if( !starting() ) return;
 					try
 					{
+						long run = generation;
 						server = connect();
-						server.onClose().then((x, s) ->
-						{
-							if( !stopping() && !stopped() )
-							{
-								Manager.of(Scheduler.class).in((t) -> 
-								{
-									// restart
-									starting(true);
-									start2();
-								}, 1000);
-							}
-						});
+						server.onClose().then((x, s) -> retry(run));
 						started(true);
 					}
 					catch(Exception e)
 					{
 						Manager.of(Logger.class).severe(getClass(), e);
-						if( !stopping() && !stopped() )
-						{
-							Manager.of(Scheduler.class).in((t) -> 
-							{
-								// restart
-								starting(true);
-								start2();
-							}, 1000);
-						}
+						retry(generation);
 					}
+				}
+			}
+			
+			/**
+			 * Starts again in one second, unless this origin is stopped, or stopped and started again, since the given run.
+			 * @param run the generation of the run that failed or was closed
+			 */
+			private void retry(long run)
+			{
+				synchronized(this)
+				{
+					if( run != generation || stopping() || stopped() ) return;
+					Manager.of(Scheduler.class).in((t) -> 
+					{
+						synchronized(this)
+						{
+							if( run != generation || stopping() || stopped() ) return;
+							starting(true);
+							start2();
+						}
+					}, 1000);
 				}
 			}
 
@@ -1027,6 +1036,7 @@ public abstract class Step extends Item<Step.Type>
 			{
 				synchronized(this)
 				{
+					generation++;
 					stopping(true);
 					if( server != null )
 					{
@@ -1077,12 +1087,18 @@ public abstract class Step extends Item<Step.Type>
 			 */
 			public <T extends NetworkClient> T connect(Supplier<Network.Connection> connecter) { this.connect = connecter; return (T) this; }
 
+			/**
+			 * Counts the starts and stops: a retry scheduled before a stop or a new start is dropped.
+			 */
+			private long generation = 0;
+			
 			@Override
 			public void start()
 			{
 				synchronized(this)
 				{
 					if( !stopped() ) return;
+					generation++;
 					starting(true);
 					start2();
 				}
@@ -1095,34 +1111,37 @@ public abstract class Step extends Item<Step.Type>
 					if( !starting() ) return;
 					try
 					{
+						long run = generation;
 						connection = connect();
-						connection.onClose().then((x, s) ->
-						{
-							if( !stopping() && !stopped() )
-							{
-								Manager.of(Scheduler.class).in((t) -> 
-								{
-									// restart
-									starting(true);
-									start2();
-								}, 1000);
-							}
-						});
+						connection.onClose().then((x, s) -> retry(run));
 						started(true);
 					}
 					catch(Exception e)
 					{
 						Manager.of(Logger.class).severe(getClass(), e);
-						if( !stopping() && !stopped() )
-						{
-							Manager.of(Scheduler.class).in((t) -> 
-							{
-								// restart
-								starting(true);
-								start2();
-							}, 1000);
-						}
+						retry(generation);
 					}
+				}
+			}
+			
+			/**
+			 * Starts again in one second, unless this origin is stopped, or stopped and started again, since the given run.
+			 * @param run the generation of the run that failed or was closed
+			 */
+			private void retry(long run)
+			{
+				synchronized(this)
+				{
+					if( run != generation || stopping() || stopped() ) return;
+					Manager.of(Scheduler.class).in((t) -> 
+					{
+						synchronized(this)
+						{
+							if( run != generation || stopping() || stopped() ) return;
+							starting(true);
+							start2();
+						}
+					}, 1000);
 				}
 			}
 
@@ -1131,6 +1150,7 @@ public abstract class Step extends Item<Step.Type>
 			{
 				synchronized(this)
 				{
+					generation++;
 					stopping(true);
 					if( connection != null )
 					{

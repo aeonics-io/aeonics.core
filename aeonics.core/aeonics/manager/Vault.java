@@ -11,7 +11,7 @@ import aeonics.entity.Entity;
  * secret, if it has one), never by a key of the caller, so anyone who can call the vault reads it by its name. This is
  * meant for platform secrets that have no owner to hold a key, such as the values substituted by <code>${secret:name}</code>.</p>
  * 
- * <p>In order to be encrypted and decrypted, the {@link Data#asString()} form will be used. Therefore, it is important to use flat string data.</p>
+ * <p>A value comes back as the same data, its type included (a map, a list, a number, a text).</p>
  * 
  * <p>It is recommended but not mandatory that implementations rely on {@link Security#encrypt(String, String)} to encrypt the values.</p>
  * 
@@ -61,7 +61,7 @@ public abstract class Vault extends Manager.Type
 	 * <p>This is the same as calling {@link #set(String, Data, String)} with a <code>null</code> key.</p>
 	 * <p>The name should be unique because it will be shared globally.</p>
 	 * @param name the value name
-	 * @param value the value data, it will be transformed {@link Data#asString()} in order to be encrypted
+	 * @param value the value data
 	 * @throws SecurityException if you try to override an existing value with a non-null key or if any other underlying security exception happens
 	 */
 	public void set(String name, Data value) throws SecurityException { set(name, value, (String)null); }
@@ -70,7 +70,7 @@ public abstract class Vault extends Manager.Type
 	 * Stores the value securely and enforced by a specific key (unless null).
 	 * <p>The name should be unique because it will be shared globally.</p>
 	 * @param name the value name
-	 * @param value the value data, it will be transformed {@link Data#asString()} in order to be encrypted
+	 * @param value the value data
 	 * @param key the key, may be null
 	 * @throws SecurityException if you try to override an existing value with a different key or if any other underlying security exception happens
 	 */
@@ -112,7 +112,7 @@ public abstract class Vault extends Manager.Type
 	 * Stores the value securely in a way that only the owning entity has access to it.
 	 * <p>The name is scoped to the owning instance, so multiple instances can store values with the same name.</p>
 	 * @param name the value name
-	 * @param value the value data, it will be transformed {@link Data#asString()} in order to be encrypted
+	 * @param value the value data
 	 * @param owner the owning entity
 	 * @throws SecurityException if you try to override an existing value with a different key or if any other underlying security exception happens
 	 */

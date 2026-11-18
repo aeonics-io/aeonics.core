@@ -20,7 +20,6 @@ import aeonics.template.Item;
 import aeonics.template.Parameter;
 import aeonics.template.Relationship;
 import aeonics.template.Template;
-import aeonics.util.Json;
 import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Tuple;
 
@@ -450,9 +449,7 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 				if( user == null ) return Data.map();
 				try
 				{
-					Data data = Manager.of(Vault.class).get(Manager.of(Security.class).hash(id() + "." + user.id()), this);
-					if( data.isEmpty() ) return data;
-					return Json.decode(data.asString());
+					return Manager.of(Vault.class).get(Manager.of(Security.class).hash(id() + "." + user.id()), this);
 				}
 				catch(Exception e)
 				{

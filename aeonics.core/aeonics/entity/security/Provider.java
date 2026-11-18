@@ -16,7 +16,6 @@ import aeonics.template.Factory;
 import aeonics.template.Item;
 import aeonics.template.Parameter;
 import aeonics.template.Template;
-import aeonics.util.Json;
 import aeonics.util.StringUtils;
 
 /**
@@ -52,9 +51,7 @@ public abstract class Provider extends Item<Provider.Type>
 			if( user == null ) return Data.map();
 			try
 			{
-				Data data = Manager.of(Vault.class).get(Manager.of(Security.class).hash(id() + "." + user.id()), key);
-				if( data.isEmpty() ) return data;
-				return Json.decode(data.asString());
+				return Manager.of(Vault.class).get(Manager.of(Security.class).hash(id() + "." + user.id()), key);
 			}
 			catch(Exception e)
 			{
