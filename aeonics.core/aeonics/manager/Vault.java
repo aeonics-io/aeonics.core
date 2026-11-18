@@ -41,7 +41,7 @@ public abstract class Vault extends Manager.Type
 	 * Returns the data associated with the specified name.
 	 * This is the same as calling {@link #get(String, String)} with a <code>null</code> key.
 	 * @param name the value to retrieve 
-	 * @return the secured data or null if there is no data associated with that name
+	 * @return the secured data, or empty data if there is no data associated with that name
 	 * @throws SecurityException if the value requires a non null key or if any other underlying security exception happens
 	 */
 	public Data get(String name) throws SecurityException { return get(name, (String)null); }
@@ -51,7 +51,7 @@ public abstract class Vault extends Manager.Type
 	 * The value is returned if the key matches.
 	 * @param name the value to retrieve 
 	 * @param key the key, may be null
-	 * @return the secured data or null if there is no data associated with that name
+	 * @return the secured data, or empty data if there is no data associated with that name
 	 * @throws SecurityException if the key does not match or if any other underlying security exception happens
 	 */
 	public abstract Data get(String name, String key) throws SecurityException;
@@ -103,7 +103,7 @@ public abstract class Vault extends Manager.Type
 	 * Returns the data associated with the specified name for the specified owning entity.
 	 * @param name the value to retrieve 
 	 * @param owner the owning entity
-	 * @return the secured data or null if there is no data associated with that name for that entity
+	 * @return the secured data, or empty data if there is no data associated with that name for that entity
 	 * @throws SecurityException if any underlying security exception happens
 	 */
 	public abstract Data get(String name, Entity owner) throws SecurityException;
