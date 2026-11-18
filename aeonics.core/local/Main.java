@@ -164,7 +164,7 @@ public class Main extends Plugin
 			.summary("CPU Limit")
 			.description("This parameter defines the number of system worker threads to potentially limit the number of usable cores. It can be set to a higher value than real CPU cores. "
 				+ "It is set by the AEONICS_HARDWARE__CPU_LIMIT startup parameter or environment variable and read once, when the platform starts: "
-				+ "a change at run time has no effect, and it is not part of a snapshot. By default, one and a half times the cores, at most 4.")
+				+ "a change at run time has no effect, and it is not part of a snapshot. By default, one and a half times the cores, at least 4.")
 			.format(Parameter.Format.NUMBER)
 			.rule(Parameter.Rule.DIGIT)
 			.optional(true)
