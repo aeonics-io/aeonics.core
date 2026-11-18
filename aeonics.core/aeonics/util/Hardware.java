@@ -83,12 +83,12 @@ public class Hardware
 		
 		/**
 		 * Returns the default soft limit on the number of usable cores: one and a half times the {@link #cores()},
-		 * rounded up, at most 4.
+		 * rounded up, at least 4.
 		 * @return the default limit of usable cores
 		 */
 		public static int defaultLimit()
 		{
-			return Math.min(4, (int) Math.ceil(cores() * 1.5));
+			return Math.max(4, (int) Math.ceil(cores() * 1.5));
 		}
 		
 		/**
