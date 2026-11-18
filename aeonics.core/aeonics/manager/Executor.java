@@ -293,6 +293,14 @@ public abstract class Executor extends Manager.Type
 	public boolean isIo() { return isIo(Thread.currentThread()); };
 	
 	/**
+	 * Called when a task fails, on the thread that ran it, whatever the way it was scheduled (a task submitted to
+	 * a pool, or one depending on another task). The default does nothing: implementations may track the failures
+	 * of their pools here.
+	 * @param error the failure of the task
+	 */
+	protected void onFailure(Throwable error) { }
+	
+	/**
 	 * Protected accessor to {@link Task#completed(Object, java.util.concurrent.Executor)}
 	 * @param <T> the return type
 	 * @param value the completion value
@@ -387,6 +395,17 @@ public abstract class Executor extends Manager.Type
 		protected static Task<Void> failed(Throwable value, java.util.concurrent.Executor executor) { return new Task<Void>(CompletableFuture.failedFuture(value), executor); }
 		
 		/**
+		 * Reports a failed task to the executor. A failure of the report itself is ignored, so that the task failure
+		 * still propagates.
+		 * @param error the failure of the task
+		 */
+		private static void failure(Throwable error)
+		{
+			try { Manager.of(Executor.class).onFailure(error); }
+			catch(Throwable t) { /* the task failure is reported by the task itself */ }
+		}
+		
+		/**
 		 * Wraps the spcified task to add {@link Logger} and {@link Monitor} support.
 		 * @param <T> the return type
 		 * @param task the task to wrap
@@ -400,8 +419,14 @@ public abstract class Executor extends Manager.Type
 				try { return task.get(); }
 				catch(Exception e)
 				{
+					failure(e);
 					Manager.of(Logger.class).warning(Executor.class, e);
 					throw new RuntimeException(e);
+				}
+				catch(Error e)
+				{
+					failure(e);
+					throw e;
 				}
 				finally
 				{
@@ -425,8 +450,14 @@ public abstract class Executor extends Manager.Type
 				try { return task.apply(t); }
 				catch(Exception e)
 				{
+					failure(e);
 					Manager.of(Logger.class).warning(Executor.class, e);
 					throw new RuntimeException(e);
+				}
+				catch(Error e)
+				{
+					failure(e);
+					throw e;
 				}
 				finally
 				{
@@ -450,8 +481,14 @@ public abstract class Executor extends Manager.Type
 				try { return task.apply(t, e); }
 				catch(Exception x)
 				{
+					failure(x);
 					Manager.of(Logger.class).warning(Executor.class, x);
 					throw new RuntimeException(x);
+				}
+				catch(Error x)
+				{
+					failure(x);
+					throw x;
 				}
 				finally
 				{
