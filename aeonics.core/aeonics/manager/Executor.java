@@ -22,7 +22,9 @@ import aeonics.util.Internal;
  * There are three type of execution mode: <ul>
  * <li>Normal: for regular tasks</li>
  * <li>Background: for long lasting background tasks, typically an {@link Origin} entity or another {@link Manager}</li>
- * <li>Priority: for thasks that should execute asap</li></ul>
+ * <li>Priority: for tasks that should execute asap</li></ul>
+ * <p>A task that depends on another one ({@link Task#then(aeonics.util.Functions.Runnable)}, {@link Task#or(aeonics.util.Functions.Runnable)},
+ * ...) runs in the same execution mode as the task it depends on.</p>
  */
 public abstract class Executor extends Manager.Type
 {
