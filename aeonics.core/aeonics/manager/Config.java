@@ -106,9 +106,10 @@ public abstract class Config extends Manager.Type
 	
 	/**
 	 * Declares a new common configuration parameter for the target entity type.
-	 * Redeclaring an existing parameter does not change the current value, only the definition. A value set before
-	 * the declaration (for instance imported from the environment or the system properties) is checked against the
-	 * definition: when it is refused, the refusal is logged with the parameter name and the default value is used.
+	 * Redeclaring an existing parameter does not change the value set, only the definition. A parameter holds no value
+	 * until one is set: its default applies, the one of the current definition. A value set before the declaration
+	 * (for instance imported from the environment or the system properties) is checked against the definition: when
+	 * it is refused, the refusal is logged with the parameter name and the value is cleared, so the default applies.
 	 * The definition also decides whether the value is written to snapshots ({@link Parameter#snapshotable()}): a value
 	 * whose parameter was never declared is not.
 	 * @param type the entity type (will be sanitized).
@@ -119,9 +120,10 @@ public abstract class Config extends Manager.Type
 	
 	/**
 	 * Declares a new common configuration parameter for the target entity type.
-	 * Redeclaring an existing parameter does not change the current value, only the definition. A value set before
-	 * the declaration (for instance imported from the environment or the system properties) is checked against the
-	 * definition: when it is refused, the refusal is logged with the parameter name and the default value is used.
+	 * Redeclaring an existing parameter does not change the value set, only the definition. A parameter holds no value
+	 * until one is set: its default applies, the one of the current definition. A value set before the declaration
+	 * (for instance imported from the environment or the system properties) is checked against the definition: when
+	 * it is refused, the refusal is logged with the parameter name and the value is cleared, so the default applies.
 	 * The definition also decides whether the value is written to snapshots ({@link Parameter#snapshotable()}): a value
 	 * whose parameter was never declared is not.
 	 * @param type the entity type
@@ -174,7 +176,8 @@ public abstract class Config extends Manager.Type
 	 * Fetches the configuration parameter value for the specified entity type and parameter name.
 	 * @param type the entity type (will be sanitized)
 	 * @param name the name of the configuration parameter (will be sanitized)
-	 * @return the configuration parameter value or {@link Data#empty()} if there is no value
+	 * @return the configuration parameter value, its default value when none is set, or {@link Data#empty()} if there
+	 * is neither
 	 * @see #sanitize(String)
 	 */
 	public abstract Data get(String type, String name);
@@ -183,7 +186,8 @@ public abstract class Config extends Manager.Type
 	 * Fetches the configuration parameter value for the specified entity type and parameter name.
 	 * @param type the entity type
 	 * @param name the name of the configuration parameter (will be sanitized)
-	 * @return the configuration parameter value or {@link Data#empty()} if there is no value
+	 * @return the configuration parameter value, its default value when none is set, or {@link Data#empty()} if there
+	 * is neither
 	 * @see #sanitize(String)
 	 */
 	public Data get(Class<?> type, String name)
@@ -195,7 +199,8 @@ public abstract class Config extends Manager.Type
 	 * Fetches the configuration parameter value for the specified entity type and parameter name.
 	 * @param entity the entity instance. Its {@link Entity#type()} method will be used.
 	 * @param name the name of the configuration parameter (will be sanitized)
-	 * @return the configuration parameter value or {@link Data#empty()} if there is no value
+	 * @return the configuration parameter value, its default value when none is set, or {@link Data#empty()} if there
+	 * is neither
 	 * @see #sanitize(String)
 	 */
 	public Data get(Entity entity, String name)
@@ -208,7 +213,8 @@ public abstract class Config extends Manager.Type
 	 * The key will be sanitized and split by '.': <code>Entity.Type.NAME</code> will be converted to the configuration 
 	 * parameter <code>entity type &gt; name</code>
 	 * @param key the parameter name (will be sanitized)
-	 * @return the configuration parameter value or {@link Data#empty()} if there is no value
+	 * @return the configuration parameter value, its default value when none is set, or {@link Data#empty()} if there
+	 * is neither
 	 * @see #sanitize(String)
 	 */
 	public Data get(String key)
@@ -221,19 +227,21 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Checks if the configuration parameter value for the specified entity type and parameter name is set.
+	 * Checks if the configuration parameter for the specified entity type and parameter name exists: declared, or
+	 * with a value set. A parameter that is only watched does not exist.
 	 * @param type the entity type (will be sanitized)
 	 * @param name the name of the configuration parameter (will be sanitized)
-	 * @return true if the configuration parameter is set, regardless of its value
+	 * @return true if the configuration parameter exists, regardless of its value
 	 * @see #sanitize(String)
 	 */
 	public abstract boolean contains(String type, String name);
 	
 	/**
-	 * Checks if the configuration parameter value for the specified entity type and parameter name is set.
+	 * Checks if the configuration parameter for the specified entity type and parameter name exists: declared, or
+	 * with a value set. A parameter that is only watched does not exist.
 	 * @param type the entity type
 	 * @param name the name of the configuration parameter (will be sanitized)
-	 * @return true if the configuration parameter is set, regardless of its value
+	 * @return true if the configuration parameter exists, regardless of its value
 	 * @see #sanitize(String)
 	 */
 	public boolean contains(Class<?> type, String name)
@@ -242,10 +250,11 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Checks if the configuration parameter value for the specified entity type and parameter name is set.
+	 * Checks if the configuration parameter for the specified entity type and parameter name exists: declared, or
+	 * with a value set. A parameter that is only watched does not exist.
 	 * @param entity the entity instance. Its {@link Entity#type()} method will be used.
 	 * @param name the name of the configuration parameter (will be sanitized)
-	 * @return true if the configuration parameter is set, regardless of its value
+	 * @return true if the configuration parameter exists, regardless of its value
 	 * @see #sanitize(String)
 	 */
 	public boolean contains(Entity entity, String name)
@@ -254,11 +263,12 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Checks if the configuration parameter value for the specified concatenated key is set.
+	 * Checks if the configuration parameter for the specified concatenated key exists: declared, or with a value set.
+	 * A parameter that is only watched does not exist.
 	 * The key will be sanitized and split by '.': <code>Entity.Type.NAME</code> will be converted to the configuration 
 	 * parameter <code>entity type &gt; name</code>
 	 * @param key the parameter name (will be sanitized)
-	 * @return true if the configuration parameter is set, regardless of its value
+	 * @return true if the configuration parameter exists, regardless of its value
 	 * @see #sanitize(String)
 	 */
 	public boolean contains(String key)
@@ -271,7 +281,8 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Sets the value of the specified configuration parameter. 
+	 * Sets the value of the specified configuration parameter. A null value clears the value set: the default
+	 * applies, and must be accepted by the definition.
 	 * @param type the entity type (will be sanitized)
 	 * @param name the name of the configuration parameter (will be sanitized)
 	 * @param value the new parameter value
@@ -282,7 +293,8 @@ public abstract class Config extends Manager.Type
 	public abstract Data set(String type, String name, Object value);
 	
 	/**
-	 * Sets the value of the specified configuration parameter. 
+	 * Sets the value of the specified configuration parameter. A null value clears the value set: the default
+	 * applies, and must be accepted by the definition.
 	 * @param type the entity type
 	 * @param name the name of the configuration parameter (will be sanitized)
 	 * @param value the new parameter value
@@ -296,7 +308,8 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Sets the value of the specified configuration parameter. 
+	 * Sets the value of the specified configuration parameter. A null value clears the value set: the default
+	 * applies, and must be accepted by the definition.
 	 * @param entity the entity instance. Its {@link Entity#type()} method will be used.
 	 * @param name the name of the configuration parameter (will be sanitized)
 	 * @param value the new parameter value
@@ -310,7 +323,8 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Sets the value of the specified concatenated configuration parameter.
+	 * Sets the value of the specified concatenated configuration parameter. A null value clears the value set: the
+	 * default applies, and must be accepted by the definition.
 	 * The key will be sanitized and split by '.': <code>Entity.Type.NAME</code> will be converted 
 	 * to the configuration parameter <code>entity type &gt; name</code>
 	 * @param key the parameter name (will be sanitized)
@@ -328,7 +342,8 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Removes the value of the specified configuration parameter. 
+	 * Removes the specified configuration parameter entirely: its value, its declaration and its watchers, which are
+	 * told the removal with a null value. To clear the value only, set it to null.
 	 * @param type the entity type (will be sanitized)
 	 * @param name the name of the configuration parameter (will be sanitized)
 	 * @return the previous value associated with that parameter if any
@@ -337,7 +352,8 @@ public abstract class Config extends Manager.Type
 	public abstract Data remove(String type, String name);
 	
 	/**
-	 * Removes the value of the specified configuration parameter. 
+	 * Removes the specified configuration parameter entirely: its value, its declaration and its watchers, which are
+	 * told the removal with a null value. To clear the value only, set it to null.
 	 * @param type the entity type
 	 * @param name the name of the configuration parameter (will be sanitized)
 	 * @return the previous value associated with that parameter if any
@@ -349,7 +365,8 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Removes the value of the specified configuration parameter. 
+	 * Removes the specified configuration parameter entirely: its value, its declaration and its watchers, which are
+	 * told the removal with a null value. To clear the value only, set it to null.
 	 * @param entity the entity instance. Its {@link Entity#type()} method will be used.
 	 * @param name the name of the configuration parameter (will be sanitized)
 	 * @return the previous value associated with that parameter if any
@@ -361,7 +378,8 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Removes the value of the specified concatenated configuration parameter.
+	 * Removes the specified concatenated configuration parameter entirely: its value, its declaration and its
+	 * watchers, which are told the removal with a null value. To clear the value only, set it to null.
 	 * The key will be sanitized an split by '.': <code>Entity.Type.NAME</code> will be converted 
 	 * to the configuration parameter <code>entity type &gt; name</code>
 	 * @param key the parameter name (will be sanitized)
@@ -378,7 +396,9 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Adds a callback that will be triggered when the config value changes.
+	 * Adds a callback that will be triggered when the config value changes. The callback is told the current value
+	 * (the value set, or the default) as soon as it is added, then each new value, and null when the parameter is
+	 * removed. Callbacks are called outside of any lock: they may change the configuration in turn.
 	 * The key will be sanitized and split by '.': <code>Entity.Type.NAME</code> will be converted 
 	 * to the configuration parameter <code>entity type &gt; name</code>
 	 * @param key the parameter name (will be sanitized)
@@ -395,7 +415,9 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Adds a callback that will be triggered when the config value changes.
+	 * Adds a callback that will be triggered when the config value changes. The callback is told the current value
+	 * (the value set, or the default) as soon as it is added, then each new value, and null when the parameter is
+	 * removed. Callbacks are called outside of any lock: they may change the configuration in turn.
 	 * @param type the entity type
 	 * @param name the name of the configuration parameter (will be sanitized)
 	 * @param callback the callback function, it will receive a {@link Tuple} with the full config key and the value
@@ -407,7 +429,9 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Adds a callback that will be triggered when the config value changes.
+	 * Adds a callback that will be triggered when the config value changes. The callback is told the current value
+	 * (the value set, or the default) as soon as it is added, then each new value, and null when the parameter is
+	 * removed. Callbacks are called outside of any lock: they may change the configuration in turn.
 	 * @param entity the entity instance. Its {@link Entity#type()} method will be used.
 	 * @param name the name of the configuration parameter (will be sanitized)
 	 * @param callback the callback function, it will receive a {@link Tuple} with the full config key and the value
@@ -419,7 +443,9 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Adds a callback that will be triggered when the config value changes.
+	 * Adds a callback that will be triggered when the config value changes. The callback is told the current value
+	 * (the value set, or the default) as soon as it is added, then each new value, and null when the parameter is
+	 * removed. Callbacks are called outside of any lock: they may change the configuration in turn.
 	 * @param type the entity type (will be sanitized)
 	 * @param name the name of the configuration parameter (will be sanitized)
 	 * @param callback the callback function, it will receive a {@link Tuple} with the full config key and the value
@@ -428,7 +454,8 @@ public abstract class Config extends Manager.Type
 	public abstract void watch(String type, String name, BiConsumer<String, Data> callback);
 	
 	/**
-	 * Returns all the values for all the parameters of the given entity type.
+	 * Returns all the values for all the parameters of the given entity type, by sanitized parameter name: the value
+	 * set, or null when none is set (the default applies). A parameter that is only watched is not listed.
 	 * @param type the entity type (will be sanitized)
 	 * @return all matching parameters and their value
 	 * @see #sanitize(String)
@@ -436,7 +463,8 @@ public abstract class Config extends Manager.Type
 	public abstract Map<String, Data> all(String type);
 	
 	/**
-	 * Returns all the values for all the parameters of the given entity type.
+	 * Returns all the values for all the parameters of the given entity type, by sanitized parameter name: the value
+	 * set, or null when none is set (the default applies). A parameter that is only watched is not listed.
 	 * @param type the entity type
 	 * @return all matching parameters and their value
 	 */
@@ -446,7 +474,8 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Returns all the values for all the parameters of the given entity type.
+	 * Returns all the values for all the parameters of the given entity type, by sanitized parameter name: the value
+	 * set, or null when none is set (the default applies). A parameter that is only watched is not listed.
 	 * @param entity the entity instance. Its {@link Entity#type()} method will be used.
 	 * @return all matching parameters and their value
 	 */
@@ -456,7 +485,7 @@ public abstract class Config extends Manager.Type
 	}
 	
 	/**
-	 * Returns all the values for all the parameters of all entity types.
+	 * Returns all the values for all the parameters of all entity types, as {@link #all(String)} does.
 	 * @return all parameters and their value grouped by entity type
 	 */
 	public abstract Map<String, Map<String, Data>> all();
