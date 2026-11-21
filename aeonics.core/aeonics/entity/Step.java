@@ -877,7 +877,6 @@ public abstract class Step extends Item<Step.Type>
 				else throw new IllegalStateException("Run function is not set");
 			}
 			
-
 			/**
 			 * Whether a start came while the loop was ending after a stop: the loop starts again once it has ended
 			 */
