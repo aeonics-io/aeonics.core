@@ -889,7 +889,7 @@ public abstract class Step extends Item<Step.Type>
 				{
 					if( !stopped() ) return;
 					starting(true);
-					if( task == null ) task = Manager.of(Executor.class).background(() ->
+					Task<Void> loop = Manager.of(Executor.class).background(() ->
 					{
 						started(true);
 						while( !stopping() )
@@ -910,8 +910,15 @@ public abstract class Step extends Item<Step.Type>
 								catch(InterruptedException e) { break; }
 							}
 						}
-						stopped(true);
+						// the loop is over: a next start runs it again
+						synchronized(this)
+						{
+							task = null;
+							stopped(true);
+						}
 					});
+					// an executor that runs the loop at once has ended it already
+					if( !stopped() ) task = loop;
 				}
 			}
 
