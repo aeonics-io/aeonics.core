@@ -192,7 +192,8 @@ public class User extends Item<User.Type>
 		
 		/**
 		 * Returns the user attributes.
-		 * The returned object is passed reference, modifications will be reflected on the user.
+		 * <p>To change them, set the parameter with the changed map: a user without attributes returns a new empty map
+		 * on each call, which is not kept on the user.</p>
 		 * @return the user attributes
 		 */
 		public Data attributes()

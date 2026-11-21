@@ -235,8 +235,9 @@ public class Parameter implements Documented
 	public <P extends Parameter> P defaultValue(Object value) { defaultValueSupplier = () -> value; return (P)this; }
 	/**
 	 * Defines an optional default value supplier for this parameter.
-	 * <p>The supplier is called on every read, so it is the way to give each entity its own
-	 * default object rather than the shared one of {@link #defaultValue(Object)}.</p>
+	 * <p>The supplier is called on every read of a parameter that holds no value, so each read gets its own default
+	 * object rather than the shared one of {@link #defaultValue(Object)}. The default is never kept on the entity: to
+	 * change a value, set the parameter.</p>
 	 * @param <P> this parameter type
 	 * @param supplier the default value supplier
 	 * @return this
