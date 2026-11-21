@@ -878,48 +878,60 @@ public abstract class Step extends Item<Step.Type>
 			}
 			
 			/**
-			 * A reference to the thread in which this Origin is running.
+			 * Whether a start came while the loop was ending after a stop: the loop starts again once it has ended
 			 */
-			private Task<Void> task = null;
-
+			private boolean restart = false;
+			
 			@Override
 			public void start()
 			{
 				synchronized(this)
 				{
+					if( stopping() ) { restart = true; return; }
 					if( !stopped() ) return;
-					starting(true);
-					Task<Void> loop = Manager.of(Executor.class).background(() ->
-					{
-						started(true);
-						while( !stopping() )
-						{
-							try
-							{
-								run();
-							}
-							catch(Exception e)
-							{
-								Manager.of(Logger.class).severe(getClass(), e);
-							}
-							
-							if( !stopping() )
-							{
-								// in case there was an error in run() do not loop too fast
-								try { Thread.sleep(1000); }
-								catch(InterruptedException e) { break; }
-							}
-						}
-						// the loop is over: a next start runs it again
-						synchronized(this)
-						{
-							task = null;
-							stopped(true);
-						}
-					});
-					// an executor that runs the loop at once has ended it already
-					if( !stopped() ) task = loop;
+					submit();
 				}
+			}
+			
+			/**
+			 * Submits the loop, under the lock of this origin
+			 */
+			private void submit()
+			{
+				starting(true);
+				Manager.of(Executor.class).background(() ->
+				{
+					// a stop that came while starting ends the loop before it runs
+					synchronized(this) { if( !stopping() ) started(true); }
+					while( !stopping() )
+					{
+						try
+						{
+							run();
+						}
+						catch(Exception e)
+						{
+							Manager.of(Logger.class).severe(getClass(), e);
+						}
+						
+						if( !stopping() )
+						{
+							// do not loop too fast: the function runs again a second later, whether it returned or failed
+							try { Thread.sleep(1000); }
+							catch(InterruptedException e) { break; }
+						}
+					}
+					// the loop is over: a next start runs it again, and a start that came while it was ending does so now
+					synchronized(this)
+					{
+						stopped(true);
+						if( restart )
+						{
+							restart = false;
+							submit();
+						}
+					}
+				});
 			}
 
 			@Override
@@ -927,9 +939,10 @@ public abstract class Step extends Item<Step.Type>
 			{
 				synchronized(this)
 				{
-					if( !started() ) return;
+					// a stop cancels a start that came while the loop was ending, and stops a loop still starting
+					restart = false;
+					if( !started() && !starting() ) return;
 					stopping(true);
-					if( task != null ) task.cancel();
 				}
 			}
 		}
