@@ -260,17 +260,20 @@ public class Entity implements Exportable, Snapshotable
 	 * Returns the value of the specified parameter with the specified contextual information.
 	 * @param parameter the parameter name
 	 * @param context the context used for binding
-	 * @return the parameter value or an empty data if the parameter value is not set or the parameter does not exist for this entity.
+	 * @return the parameter value, its default value when it holds none, or an empty data if there is neither or the
+	 * parameter does not exist for this entity.
 	 */
 	public Data valueOf(String parameter, Data context)
 	{
 		Tuple<Data, Parameter> t = parameters().get(parameter);
 		if( t == null ) return Data.empty();
-		if( t.a == null || t.a.isNull() ) t.a = t.b.defaultValue();
-		if( t.b.format().equals(Parameter.Format.JSON) && t.a.isString() )
-			t.a = Json.decode(t.a.asString());
-		if( !t.b.bindable() ) return t.a;
-		return t.b.resolve(t.a, context);
+		Data value = t.a;
+		if( value == null || value.isNull() ) value = t.b.defaultValue();
+		if( value == null ) return Data.empty();
+		if( t.b.format().equals(Parameter.Format.JSON) && value.isString() )
+			value = Json.decode(value.asString());
+		if( !t.b.bindable() ) return value;
+		return t.b.resolve(value, context);
 	}
 	
 	/**
