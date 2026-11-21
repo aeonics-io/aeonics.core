@@ -181,6 +181,12 @@ public class Template<T extends Entity> implements Documented
 	private Map<String, Relationship> relationships = new HashMap<>();
 	
 	/**
+	 * Returns a read-only collection of relationships of this template
+	 * @return the relationships of this template
+	 */
+	public Collection<Relationship> relationships() { return Collections.unmodifiableCollection(relationships.values()); }
+	
+	/**
 	 * Adds a relationship for the target entity
 	 * @param <U> the template type
 	 * @param relationship the relationship definition

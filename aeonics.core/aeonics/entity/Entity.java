@@ -373,6 +373,8 @@ public class Entity implements Exportable, Snapshotable
 	/**
 	 * Fetches all related entities from the registry along with the relation properties.
 	 * The returned iteratory may include null entity component.
+	 * <p>The relation properties are a copy in which a declared parameter that holds no value shows its default
+	 * value: changing them does not change the relation.</p>
 	 * @param <R> The related entity type
 	 * @param name the name of the relationship
 	 * @return an iterable list of all related entities and the relation properties
@@ -393,12 +395,31 @@ public class Entity implements Exportable, Snapshotable
 				public Tuple<R, Data> next()
 				{
 					Data data = i.next();
-					return Tuple.of((R) Registry.of(r.b.category()).get(data.asString("id")), data);
+					return Tuple.of((R) Registry.of(r.b.category()).get(data.asString("id")), withDefaults(data, r.b));
 				}
 				@Override
 				public void remove() { i.remove(); }
 			};
 		};
+	}
+	
+	/**
+	 * Returns a copy of a relation link in which a declared parameter that holds no value shows its default value:
+	 * a missing value and a null value both mean the parameter is unset.
+	 * @param link the stored link
+	 * @param relationship the relationship definition
+	 * @return the copy of the link
+	 */
+	private static Data withDefaults(Data link, Relationship relationship)
+	{
+		Data copy = link.clone();
+		for( Parameter p : relationship.parameters().values() )
+		{
+			if( copy.containsKey(p.name()) && !copy.isNull(p.name()) ) continue;
+			Data value = p.defaultValue();
+			if( value != null ) copy.put(p.name(), value);
+		}
+		return copy;
 	}
 	
 	/**
@@ -625,7 +646,7 @@ public class Entity implements Exportable, Snapshotable
 	 * The default entity export implementation includes informational metadata fields
 	 * as well as all declared {@link #parameters()} and all declared {@link #relationships()}.
 	 * 
-	 * <p>A parameter that holds no value shows its default value.</p>
+	 * <p>A parameter, of the entity or of a relation link, that holds no value shows its default value.</p>
 	 * 
 	 * <p>If there are potentially private or confidential data returned by the default implementation,
 	 * you should override it and modify the result before returning it.</p> 
@@ -655,7 +676,7 @@ public class Entity implements Exportable, Snapshotable
 		for( Tuple<List<Data>, Relationship> t : relationships.values() )
 		{
 			Data l = Data.list();
-			for( Data x : t.a ) l.add(x);
+			for( Data x : t.a ) l.add(withDefaults(x, t.b));
 			r.put(t.b.name(), l);
 		}
 		d.put("relationships", r);
@@ -714,7 +735,7 @@ public class Entity implements Exportable, Snapshotable
 	 * <p>In order to safeguard the potentially private or confidential data returned by this method out of necessity,
 	 * a check on the caller is performed to allow only the current {@link Snapshot} implementation to call this method.</p>
 	 * 
-	 * <p>A parameter that holds no value shows its default value.</p>
+	 * <p>A parameter, of the entity or of a relation link, that holds no value shows its default value.</p>
 	 * 
 	 * <p><b>{@link #internal()} entities should not have a {@link SnapshotMode#FULL}</b></p>
 	 */
@@ -743,7 +764,7 @@ public class Entity implements Exportable, Snapshotable
 				for( Tuple<List<Data>, Relationship> t : relationships.values() )
 				{
 					Data l = Data.list();
-					for( Data x : t.a ) l.add(x);
+					for( Data x : t.a ) l.add(withDefaults(x, t.b));
 					r.put(t.b.name(), l);
 				}
 				d.put("relationships", r);
