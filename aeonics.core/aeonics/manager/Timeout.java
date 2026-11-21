@@ -129,8 +129,8 @@ public abstract class Timeout extends Manager.Type
 	 * This method will re-inspect all {@link Tracker} in the watch list to determine if
 	 * some elements have expired.
 	 * You should not need to call this method unless in some specific circumstances.
-	 * <p>A refresh is an occasional forced check, not meant for concurrent or frequent calls: a refresh that comes while
-	 * the trackers are being inspected may be missed, and the check then happens at the next expiry or refresh.</p>
+	 * <p>A refresh is never missed: one that comes while the trackers are being inspected leads to a new check once
+	 * the current one is done.</p>
 	 */
 	public abstract void refresh();
 }
