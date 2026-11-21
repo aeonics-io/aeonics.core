@@ -34,7 +34,8 @@ public class Flow extends Item<Flow.Type>
 		public final String category() { return StringUtils.toLowerCase(Flow.class); }
 		
 		/**
-		 * Adds a step to this flow. This is equivalent to {@link #addRelation(String, Entity)}
+		 * Adds a step to this flow, equivalent to {@link #addRelation(String, Entity)}; a step already in the flow
+		 * is moved to the new location.
 		 * @param <T> this type
 		 * @param step the step
 		 * @param x the x location
@@ -44,16 +45,7 @@ public class Flow extends Item<Flow.Type>
 		@SuppressWarnings("unchecked")
 		public <T extends Type> T step(Step.Type step, int x, int y)
 		{
-			// check if already exists
-			for( Tuple<Entity, Data> s : relations("steps") )
-			{
-				if( s.a == step )
-				{
-					s.b.put("x", x).put("y", y);
-					return (T) this;
-				}
-			}
-			
+			removeRelation("steps", step);
 			addRelation("steps", step, Data.map().put("x", x).put("y", y));
 			return (T) this;
 		}
