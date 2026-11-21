@@ -267,13 +267,24 @@ public class Entity implements Exportable, Snapshotable
 	{
 		Tuple<Data, Parameter> t = parameters().get(parameter);
 		if( t == null ) return Data.empty();
-		Data value = t.a;
-		if( value == null || value.isNull() ) value = t.b.defaultValue();
+		Data value = valueOrDefault(t);
 		if( value == null ) return Data.empty();
 		if( t.b.format().equals(Parameter.Format.JSON) && value.isString() )
 			value = Json.decode(value.asString());
 		if( !t.b.bindable() ) return value;
 		return t.b.resolve(value, context);
+	}
+	
+	/**
+	 * Returns the value a parameter holds, or its default value when it holds none: a missing value and
+	 * a null value both mean the parameter is unset.
+	 * @param t the parameter value and definition
+	 * @return the value, the default value, or null if there is neither
+	 */
+	private static Data valueOrDefault(Tuple<Data, Parameter> t)
+	{
+		if( t.a == null || t.a.isNull() ) return t.b.defaultValue();
+		return t.a;
 	}
 	
 	/**
@@ -614,6 +625,8 @@ public class Entity implements Exportable, Snapshotable
 	 * The default entity export implementation includes informational metadata fields
 	 * as well as all declared {@link #parameters()} and all declared {@link #relationships()}.
 	 * 
+	 * <p>A parameter that holds no value shows its default value.</p>
+	 * 
 	 * <p>If there are potentially private or confidential data returned by the default implementation,
 	 * you should override it and modify the result before returning it.</p> 
 	 * 
@@ -635,7 +648,7 @@ public class Entity implements Exportable, Snapshotable
 		
 		Data p = Data.map();
 		for( Tuple<Data, Parameter> t : parameters.values() )
-			p.put(t.b.name(), t.a == null ? t.b.defaultValue() : t.a);
+			p.put(t.b.name(), valueOrDefault(t));
 		d.put("parameters", p);
 		
 		Data r = Data.map();
@@ -701,6 +714,8 @@ public class Entity implements Exportable, Snapshotable
 	 * <p>In order to safeguard the potentially private or confidential data returned by this method out of necessity,
 	 * a check on the caller is performed to allow only the current {@link Snapshot} implementation to call this method.</p>
 	 * 
+	 * <p>A parameter that holds no value shows its default value.</p>
+	 * 
 	 * <p><b>{@link #internal()} entities should not have a {@link SnapshotMode#FULL}</b></p>
 	 */
 	public Data snapshot()
@@ -721,7 +736,7 @@ public class Entity implements Exportable, Snapshotable
 			{
 				Data p = Data.map();
 				for( Tuple<Data, Parameter> t : parameters.values() )
-					p.put(t.b.name(), t.a == null ? t.b.defaultValue() : t.a);
+					p.put(t.b.name(), valueOrDefault(t));
 				d.put("parameters", p);
 				
 				Data r = Data.map();
