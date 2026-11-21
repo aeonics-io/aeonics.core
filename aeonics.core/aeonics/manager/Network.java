@@ -854,6 +854,9 @@ public abstract class Network extends Manager.Type
 		
 		/**
 		 * Sets the timeout on this connection. If no network activity is detected in the specified interval, the connection shall be closed.
+		 * <p>Network activity is data read from the peer or written to it. A connection that has had no activity yet
+		 * gets at most 5 seconds before its first activity, or its timeout when shorter. A timeout below 10 milliseconds
+		 * (zero and negative values included) is raised to 10 milliseconds.</p>
 		 * @param ms the timeout delay in milliseconds
 		 */
 		public void timeout(long ms);
