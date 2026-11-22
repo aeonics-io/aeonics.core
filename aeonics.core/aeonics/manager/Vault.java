@@ -9,7 +9,8 @@ import aeonics.entity.Entity;
  * 
  * <p>The key may be null: a value stored with a null key is protected by the vault implementation only (its own
  * secret, if it has one), never by a key of the caller, so anyone who can call the vault reads it by its name. This is
- * meant for platform secrets that have no owner to hold a key, such as the values substituted by <code>${secret:name}</code>.</p>
+ * meant for platform secrets that have no owner to hold a key, such as a signing key the platform keeps for itself.
+ * Parameter values never read the vault: a secret is read by the code that needs it.</p>
  * 
  * <p>A value comes back as the same data, its type included (a map, a list, a number, a text).</p>
  * 
