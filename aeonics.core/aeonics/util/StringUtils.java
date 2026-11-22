@@ -1050,6 +1050,13 @@ public class StringUtils
 	public static boolean isWildcardPath(String s) { return isPath(s, true); }
 	
 	/**
+	 * Checks if the input string has the form of an entity id: 8 hexadecimal characters, a dash, 16 hexadecimal characters
+	 * @param s the input string
+	 * @return true if the string has the form of an entity id
+	 */
+	public static boolean isId(String s) { return s != null && s.length() == 25 && s.charAt(8) == '-' && isHexa(s.substring(0, 8)) && isHexa(s.substring(9)); }
+	
+	/**
 	 * Checks if the input string seems to be a routing path.
 	 * A routing path never contains a <code>..</code> segment, which a router or a file mapping would
 	 * interpret as a parent directory.

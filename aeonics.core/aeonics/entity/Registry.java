@@ -130,41 +130,50 @@ public class Registry<T extends Entity> implements Iterable<T>, Exportable
 	private Map<String, T> entities = new ConcurrentHashMap<>();
 	
 	/**
-	 * Checks whether the specified entity exists in this registry.
-	 * The id is checked first and is a very cheap lookup. If nothing matches, all entities are checked to find the first `name` property that matches.
-	 * @param id the entity id
+	 * Implements the lookup rule shared by {@link #get(String)}, {@link #contains(String)} and {@link #remove(String)}
+	 * (see {@link #get(String)}).
+	 * @param id the entity id or name
+	 * @return the matching entity or null if no such entity is found
+	 */
+	private T find(String id)
+	{
+		if( id == null || id.isBlank() ) return null;
+		T entity = entities.get(id);
+		if( entity != null ) return entity;
+		if( StringUtils.isId(id) ) return null;
+		
+		for( T e : entities.values() )
+			if( e != null && id.equalsIgnoreCase(e.name()) )
+				return e;
+		return null;
+	}
+	
+	/**
+	 * Checks whether the specified entity exists in this registry, by id or by name (see {@link #get(String)}).
+	 * @param id the entity id or name
 	 * @return true if the entity is found, false otherwise
 	 */
 	public boolean contains(String id)
 	{
-		if( id == null || id.isBlank() ) return false;
-		if( entities.containsKey(id) ) return true;
-		
-		// search by name and id with case insensitive : much slower
-		for( T e : entities.values() )
-			if( e != null && (id.equalsIgnoreCase(e.name()) || id.equalsIgnoreCase(e.id())) )
-				return true;
-		return false;
+		return find(id) != null;
 	}
 	
 	/**
 	 * Fetches the entity based on its id or `name` property.
-	 * The id is checked first and is a very cheap lookup. If nothing matches, all entities are checked to find the first `name` property that matches.
+	 * <ul>
+	 * <li>An exact id wins, this is a very cheap lookup.</li>
+	 * <li>A string of the entity id form ({@link StringUtils#isId(String)}) is looked up by id only: a missing id finds
+	 * nothing, even when an entity carries it as its name.</li>
+	 * <li>Any other string is looked up by name, case insensitively, which is much slower. When several entities
+	 * carry that name, one of them is returned, which one is not specified.</li>
+	 * </ul>
 	 * @param <U> the entity type
-	 * @param id the entity id
+	 * @param id the entity id or name
 	 * @return the matching entity or null if no such entity is found
 	 */
 	public <U extends T> U get(String id)
 	{
-		if( id == null || id.isBlank() ) return null;
-		T entity = entities.get(id);
-		if( entity != null ) return (U) entity;
-		
-		// search by name and id with case insensitive : much slower
-		for( T e : entities.values() )
-			if( e != null && (id.equalsIgnoreCase(e.name()) || id.equalsIgnoreCase(e.id())) )
-				return (U) e;
-		return null;
+		return (U) find(id);
 	}
 	
 	/**
@@ -224,38 +233,22 @@ public class Registry<T extends Entity> implements Iterable<T>, Exportable
 	}
 	
 	/**
-	 * Removes the specified entity.
-	 * The id is checked first and is a very cheap lookup. If nothing matches, all entities are checked to find the first `name` property that matches.
+	 * Removes the specified entity, found by id or by name (see {@link #get(String)}): the entity removed is the one
+	 * {@link #get(String)} returns, or none.
 	 * If the entity is {@link Closeable}, it is closed.
 	 * 
 	 * <p>Note that internal entities cannot be removed. If you need to remove an internal entity, remove its internal flag first.</p>
 	 * @param <U> the entity type
-	 * @param id the entity id
-	 * @return the removed entity or null if no entity was found
+	 * @param id the entity id or name
+	 * @return the removed entity or null if no entity was found or it is internal
 	 */
 	public <U extends T> U remove(String id)
 	{
-		if( id == null || id.isBlank() ) return null;
-		T entity = entities.get(id);
-		if( entity != null )
-		{
-			if( entity.internal() ) return null;
-			entities.remove(id, entity);
-			onRemove().trigger(entity);
-			return closeIfCloseable((U) entity);
-		}
-		
-		// search by name and id with case insensitive : much slower
-		for( T e : entities.values() )
-		{
-			if( e != null && !e.internal() && (id.equalsIgnoreCase(e.name()) || id.equalsIgnoreCase(e.id())) )
-			{
-				entities.remove(e.id(), e);
-				onRemove().trigger(e);
-				return closeIfCloseable((U) e);
-			}
-		}
-		return null;
+		T entity = find(id);
+		if( entity == null || entity.internal() ) return null;
+		if( !entities.remove(entity.id(), entity) ) return null;
+		onRemove().trigger(entity);
+		return closeIfCloseable((U) entity);
 	}
 	
 	/**
