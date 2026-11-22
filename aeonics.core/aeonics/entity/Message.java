@@ -23,6 +23,12 @@ import aeonics.util.Exportable;
 public class Message implements Exportable
 {
 	/**
+	 * The default number of hops a message can travel, kept in the <code>ttl</code> metadata.
+	 * Each step it is routed to takes one hop, and a message without any hop left is discarded as expired.
+	 */
+	public static final int TTL = 20;
+	
+	/**
 	 * The message binding key
 	 */
 	private String key = "";
@@ -113,13 +119,13 @@ public class Message implements Exportable
 	
 	/**
 	 * Creates a new message with the provided binding key.
-	 * The default metadata ttl is fixed to 20 hops.
+	 * The metadata ttl is set to the default number of hops, see {@link #TTL}.
 	 * @param key the message binding key
 	 */
 	public Message(String key)
 	{
 		key(key);
-		metadata().put("ttl", 20);
+		metadata().put("ttl", TTL);
 	}
 	
 	/**

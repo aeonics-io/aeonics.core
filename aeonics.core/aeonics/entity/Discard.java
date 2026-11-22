@@ -2,13 +2,16 @@ package aeonics.entity;
 
 import aeonics.data.Data;
 import aeonics.entity.Step.Origin;
-import aeonics.entity.security.User;
 import aeonics.template.Channel;
 import aeonics.util.Snapshotable.SnapshotMode;
 
 /**
  * This class is a specialized form of {@link Origin} entity.
  * It is used by the internal data processing mechanics as a last resort to process otherwise discarded messages.
+ * <p>A discarded message keeps the user it was discarded for, so that the steps linked to the discard origin decide
+ * for that user. It gets a new budget of {@link Message#TTL} hops for the discard flow, so that a message discarded
+ * because it had no hop left still reaches that flow. A message is discarded only once: when it is discarded again,
+ * for example because it expires in the discard flow, it is ignored silently and left unchanged.</p>
  * <p>You do not have direct access to the entity, you should use the static methods available in this class instead.</p>
  * @see #expired(Message)
  * @see #error(Message, Throwable)
@@ -144,12 +147,14 @@ public class Discard
 	{
 		if( message == null ) return;
 		
+		// an already discarded or debug message is ignored before anything changes
+		if( message.metadata().asBool("discarded") || message.metadata().asBool("debug") ) return;
+		
 		message.key(cause + "/" + message.key());
-		message.metadata().put("discard_user", message.user());
 		message.metadata().put("discard_cause", cause);
 		message.metadata().put("discard_reason", reason);
 		message.metadata().put("discard_topic", message.metadata().asString("topic"));
-		message.user(User.SYSTEM.id());
+		message.metadata().put("ttl", Message.TTL);
 
 		DISCARD.produce(message, "data");
 	}
