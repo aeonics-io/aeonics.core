@@ -598,7 +598,7 @@ public class Parameter implements Documented
 		/**
 		 * Rule for entity id
 		 */
-		public static final Predicate<String> ID = (String value) -> value != null && value.length() == 25 && value.charAt(8) == '-' && StringUtils.isHexa(value.substring(0, 8)) && StringUtils.isHexa(value.substring(9));
+		public static final Predicate<String> ID = StringUtils::isId;
 		
 		/**
 		 * Rule for email address
