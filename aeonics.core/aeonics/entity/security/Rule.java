@@ -17,6 +17,8 @@ import aeonics.util.Tuples.Tuple;
 /**
  * This item plays a role in the definition of the {@link Security}.
  * It represents a rule to grant or deny access based on some condition.
+ * <p>Rules may combine other rules. A rule that relates back to itself is not refused: its evaluation overflows the
+ * stack, which the policies treat as a failure to evaluate.</p>
  */
 public abstract class Rule extends Item<Rule.Type>
 {
@@ -60,12 +62,15 @@ public abstract class Rule extends Item<Rule.Type>
 		{
 			public boolean test(User.Type user, Data data)
 			{
+				// no member, or a deleted one, is no match
+				boolean any = false;
 				for( Tuple<Entity, Data> rule : relations("rules") )
 				{
-					if( !((Rule.Type)rule.a).test(user, data) )
+					if( rule.a == null || !((Rule.Type)rule.a).test(user, data) )
 						return false;
+					any = true;
 				}
-				return true;
+				return any;
 			}
 		}
 		
@@ -77,7 +82,8 @@ public abstract class Rule extends Item<Rule.Type>
 		{
 			return (Template<And.Type>) super.template()
 				.summary("AND")
-				.description("Match multiple rules with the AND conditional logic. That is, the rule matches only if all related rules also match.")
+				.description("Match multiple rules with the AND conditional logic. That is, the rule matches only if all related rules also match. "
+					+ "Without any related rule, or when one of them was deleted, the rule does not match.")
 				.add(new Relationship("rules")
 					.category(Rule.class)
 					.summary("Rules")
@@ -91,10 +97,9 @@ public abstract class Rule extends Item<Rule.Type>
 		{
 			public boolean test(User.Type user, Data data)
 			{
+				// without a rule, or when it was deleted, there is nothing to invert
 				Rule.Type rule = firstRelation("rule");
-				if( rule != null )
-					return !rule.test(user, data);
-				return true;
+				return rule != null && !rule.test(user, data);
 			}
 		}
 		
@@ -107,11 +112,11 @@ public abstract class Rule extends Item<Rule.Type>
 		{
 			return (Template<Not.Type>) super.template()
 				.summary("NOT")
-				.description("Inverts the related rule.")
+				.description("Inverts the related rule. Without a rule, or when it was deleted, the rule does not match.")
 				.add(new Relationship("rule")
 					.category(Rule.class)
 					.summary("Rule")
-					.description("Other rules to invert")
+					.description("The rule to invert")
 					.max(1));
 		}
 	}
@@ -122,9 +127,10 @@ public abstract class Rule extends Item<Rule.Type>
 		{
 			public boolean test(User.Type user, Data data)
 			{
+				// a deleted rule is a leftover link that does not match
 				for( Tuple<Entity, Data> rule : relations("rules") )
 				{
-					if( ((Rule.Type)rule.a).test(user, data) )
+					if( rule.a != null && ((Rule.Type)rule.a).test(user, data) )
 						return true;
 				}
 				return false;
@@ -140,7 +146,8 @@ public abstract class Rule extends Item<Rule.Type>
 		{
 			return (Template<Or.Type>) super.template()
 				.summary("OR")
-				.description("Match multiple rules with the OR conditional logic. That is, the rule matches if at least one of the related rules also match.")
+				.description("Match multiple rules with the OR conditional logic. That is, the rule matches if at least one of the related rules also match. "
+					+ "Without any related rule, the rule does not match. A deleted rule counts as a rule that does not match.")
 				.add(new Relationship("rules")
 					.category(Rule.class)
 					.summary("Rules")
@@ -154,10 +161,11 @@ public abstract class Rule extends Item<Rule.Type>
 		{
 			public boolean test(User.Type user, Data data)
 			{
+				// a deleted rule is a leftover link that does not match
 				boolean match = false;
 				for( Tuple<Entity, Data> rule : relations("rules") )
 				{
-					if( ((Rule.Type)rule.a).test(user, data) )
+					if( rule.a != null && ((Rule.Type)rule.a).test(user, data) )
 					{
 						if( match ) return false;
 						match = true;
@@ -176,7 +184,8 @@ public abstract class Rule extends Item<Rule.Type>
 		{
 			return (Template<Xor.Type>) super.template()
 				.summary("XOR")
-				.description("Match multiple rules with the XOR conditional logic. That is, the rule matches if exactly-and-only one of the related rules also match.")
+				.description("Match multiple rules with the XOR conditional logic. That is, the rule matches if exactly-and-only one of the related rules also match. "
+					+ "Without any related rule, the rule does not match. A deleted rule counts as a rule that does not match.")
 				.add(new Relationship("rules")
 					.category(Rule.class)
 					.summary("Rules")
