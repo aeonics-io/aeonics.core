@@ -123,8 +123,8 @@ public class Parameter implements Documented
 	 * <ul>
 	 * <li><code>${context:name}</code>: the property of the context, empty when the context does not hold it;</li>
 	 * <li><code>${config:type:name}</code>: the value of a declared configuration parameter that is written to
-	 * snapshots ({@link #snapshotable()}). A parameter that was never declared or is not snapshotable is left as
-	 * written;</li>
+	 * snapshots ({@link #snapshotable()}) and is not bindable itself. A parameter that was never declared, is not
+	 * snapshotable or is bindable is left as written;</li>
 	 * <li><code>${translate:key|arg|...}</code>, or <code>${translate:xx:key|arg|...}</code> for the two letter
 	 * language <code>xx</code>: the translation of the key, in the current language without a language prefix,
 	 * each <code>{}</code> of it replaced by the next argument.</li>
@@ -350,7 +350,8 @@ public class Parameter implements Documented
 					Config config = Manager.of(Config.class);
 					if( config == null ) return null;
 					Parameter definition = config.definition(name);
-					if( definition == null || !definition.snapshotable() ) return null;
+					// a bindable configuration value is not substituted, so that no chain of bindings can form
+					if( definition == null || !definition.snapshotable() || definition.bindable() ) return null;
 					return Objects.requireNonNullElse(config.get(name).asString(), "");
 				case "translate":
 					Translator translator = Manager.of(Translator.class);
