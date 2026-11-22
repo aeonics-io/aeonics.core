@@ -216,6 +216,23 @@ public class Registry<T extends Entity> implements Iterable<T>, Exportable
 	}
 	
 	/**
+	 * Moves a registered entity from its previous id to its current one, after its id changed.
+	 * Nothing happens when the entity is not registered under the previous id.
+	 * @param previous the previous id of the entity
+	 * @param entity the entity, holding its new id
+	 * @throws IllegalArgumentException if the new id is null, blank or held by another registered entity
+	 */
+	void rekey(String previous, Entity entity)
+	{
+		if( entities.get(previous) != entity ) return;
+		String id = entity.id();
+		if( id == null || id.isBlank() ) throw new IllegalArgumentException("Invalid entity id");
+		if( entities.putIfAbsent(id, (T) entity) != null ) throw new IllegalArgumentException("Another entity is registered with the id " + id);
+		// removed meanwhile: the entity stays removed
+		if( !entities.remove(previous, entity) ) entities.remove(id, entity);
+	}
+	
+	/**
 	 * Removes the specified entity.
 	 * If the entity is {@link Closeable}, it is closed.
 	 * 

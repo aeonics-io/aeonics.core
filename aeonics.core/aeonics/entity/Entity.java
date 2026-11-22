@@ -93,14 +93,27 @@ public class Entity implements Exportable, Snapshotable
 	
 	/**
 	 * Sets the unique entity id.
+	 * When the entity is registered, it is registered under its new id instead of the previous one.
 	 * @param <T> this
 	 * @param value the entity id
 	 * @return this
+	 * @throws IllegalArgumentException if the entity is registered and the new id is null, blank or held by another
+	 * registered entity, and the id is left unchanged
 	 * @hidden
 	 */
 	@SuppressWarnings("unchecked")
 	@Internal
-	public <T extends Entity> T id(String value) { id = value; return (T) this; }
+	public <T extends Entity> T id(String value)
+	{
+		String previous = id;
+		id = value;
+		if( previous != null && !previous.equals(value) && Registry.has(category()) )
+		{
+			try { Registry.of(category()).rekey(previous, this); }
+			catch(RuntimeException e) { id = previous; throw e; }
+		}
+		return (T) this;
+	}
 	
 	/**
 	 * The entity category.
