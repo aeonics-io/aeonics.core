@@ -1,6 +1,7 @@
 package aeonics.template;
 
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.HashSet;
@@ -13,7 +14,6 @@ import aeonics.manager.Config;
 import aeonics.manager.Logger;
 import aeonics.manager.Manager;
 import aeonics.manager.Translator;
-import aeonics.manager.Vault;
 import aeonics.util.Documented;
 import aeonics.util.Exportable;
 import aeonics.util.Functions.Predicate;
@@ -105,19 +105,33 @@ public class Parameter implements Documented
 	public <P extends Parameter> P description(String value) { description = value; return (P)this; }
 	
 	/**
-	 * Whether or not this parameter is bindable
+	 * Whether or not this parameter is declared bindable
 	 */
-	private boolean bindable = true;
+	private boolean bindable = false;
 	/**
-	 * Returns whether or not this parameter is bindable.
+	 * Returns whether or not this parameter is bindable: declared so, and not of a secret-like format
+	 * ({@link Format#PASSWORD} or {@link Format#OPAQUE}), which never binds.
 	 * @return whether or not this parameter is bindable
 	 * @see #bindable(boolean)
 	 */
-	public boolean bindable() { return bindable; }
+	public boolean bindable() { return bindable && !Format.PASSWORD.equals(format) && !Format.OPAQUE.equals(format); }
 	/**
-	 * Sets whether or not this parameter is bindable.
-	 * Bindable parameters may contain <code>${...}</code> constructs that will be substituted at runtime
-	 * depending on the context, or the configuration.
+	 * Sets whether or not this parameter is bindable. A parameter is not bindable unless declared so: its value is
+	 * read as written.
+	 * <p>The value of a bindable parameter may contain <code>${...}</code> constructs that are substituted when it is
+	 * read: in a text, or in each text held by a map or a list (the keys are left as they are).</p>
+	 * <ul>
+	 * <li><code>${context:name}</code>: the property of the context, empty when the context does not hold it;</li>
+	 * <li><code>${config:type:name}</code>: the value of a declared configuration parameter that is written to
+	 * snapshots ({@link #snapshotable()}). A parameter that was never declared or is not snapshotable is left as
+	 * written;</li>
+	 * <li><code>${translate:key|arg|...}</code>, or <code>${translate:xx:key|arg|...}</code> for the two letter
+	 * language <code>xx</code>: the translation of the key, in the current language without a language prefix,
+	 * each <code>{}</code> of it replaced by the next argument.</li>
+	 * </ul>
+	 * <p>Any other construct is left as written.</p>
+	 * <p>A parameter of a secret-like format ({@link Format#PASSWORD} or {@link Format#OPAQUE}) never binds, even
+	 * when declared bindable.</p>
 	 * @param <P> this parameter type
 	 * @param value whether or not to perform binding at runtime
 	 * @return this
@@ -250,10 +264,16 @@ public class Parameter implements Documented
 	private static Pattern bindingPattern = Pattern.compile("\\$\\{([a-z]+):(.+?)\\}");
 	
 	/**
+	 * The language prefix of a translation construct
+	 */
+	private static Pattern languagePattern = Pattern.compile("([a-z]{2}):(.+)", Pattern.DOTALL);
+	
+	/**
 	 * Computes the final value of this parameter considering the binding context if applicable.
 	 * @param value the parameter value
 	 * @param context the current context
 	 * @return the final parameter value
+	 * @see #bindable(boolean)
 	 * @hidden
 	 */
 	@Internal
@@ -265,7 +285,34 @@ public class Parameter implements Documented
 			if( v == null ) return Data.empty();
 			else value = v;
 		}
-		if( value.isNull() || !bindable() || !value.isString() ) return value;
+		if( value.isNull() || !bindable() ) return value;
+		
+		return bind(value, context);
+	}
+	
+	/**
+	 * Substitutes the constructs of a text, or of each text held by a map or a list
+	 * @param value the value
+	 * @param context the context, may be null
+	 * @return the value with its constructs substituted, a copy for a map or a list
+	 */
+	private static Data bind(Data value, Data context)
+	{
+		if( value.isMap() )
+		{
+			Data copy = Data.map();
+			for( Map.Entry<String, Data> entry : value.entrySet() )
+				copy.put(entry.getKey(), bind(entry.getValue(), context));
+			return copy;
+		}
+		if( value.isList() )
+		{
+			Data copy = Data.list();
+			for( Data item : value )
+				copy.add(bind(item, context));
+			return copy;
+		}
+		if( !value.isString() ) return value;
 		
 		// cheap check for bindable before the expensive regexp
 		String literal = value.asString();
@@ -275,46 +322,58 @@ public class Parameter implements Documented
 		Matcher matcher = bindingPattern.matcher(literal);
 		while( matcher.find() )
 		{
-			String name = matcher.group(2);
-			switch(matcher.group(1))
-			{
-				case "config":
-					try { matcher.appendReplacement(sb, Matcher.quoteReplacement(Objects.requireNonNullElse(Manager.of(Config.class).get(name).asString(), ""))); }
-					catch(Exception e) { matcher.appendReplacement(sb, ""); }
-					break;
-				case "context":
-					try
-					{
-						if( context != null && context.is(Exportable.class) ) context = ((Exportable)context).export();
-						matcher.appendReplacement(sb, context != null ? Matcher.quoteReplacement(context.getNested(name).asString()) : "");
-					}
-					catch(Exception e) { matcher.appendReplacement(sb, ""); }
-					break;
-				case "secret":
-					try { matcher.appendReplacement(sb, Matcher.quoteReplacement(Objects.requireNonNullElse(Manager.of(Vault.class).get(name).asString(), ""))); }
-					catch(Exception e) { matcher.appendReplacement(sb, ""); }
-					break;
-				case "translate":
-					try
-					{
-						String[] parts = StringUtils.split(name, "|");
-						if( parts.length == 0 ) { matcher.appendReplacement(sb, ""); break; }
-						String language = Manager.of(Translator.class).language();
-						int i = 0;
-						if( parts.length > 1 && parts[0].length() == 2 ) { language = parts[0]; i = 1; }
-						String text = StringUtils.substitute(Manager.of(Translator.class).get(parts[i], language), "{}", Arrays.copyOfRange(parts, i, parts.length));
-						matcher.appendReplacement(sb, Matcher.quoteReplacement(text));
-					}
-					catch(Exception e) { matcher.appendReplacement(sb, ""); }
-					break;
-				default:
-					matcher.appendReplacement(sb, "");
-					break;
-			}
+			String text = substitute(matcher.group(1), matcher.group(2), context);
+			matcher.appendReplacement(sb, Matcher.quoteReplacement(text == null ? matcher.group() : text));
 		}
 		matcher.appendTail(sb);
 		
 		return Data.of(sb.toString());
+	}
+	
+	/**
+	 * Returns the text of one construct
+	 * @param prefix the construct prefix
+	 * @param name the construct content after the prefix
+	 * @param context the context, may be null
+	 * @return the text, or null to leave the construct as written
+	 */
+	private static String substitute(String prefix, String name, Data context)
+	{
+		try
+		{
+			switch(prefix)
+			{
+				case "context":
+					if( context != null && context.is(Exportable.class) ) context = ((Exportable)context).export();
+					return context != null ? context.getNested(name).asString() : "";
+				case "config":
+					Config config = Manager.of(Config.class);
+					if( config == null ) return null;
+					Parameter definition = config.definition(name);
+					if( definition == null || !definition.snapshotable() ) return null;
+					return Objects.requireNonNullElse(config.get(name).asString(), "");
+				case "translate":
+					Translator translator = Manager.of(Translator.class);
+					if( translator == null ) return null;
+					String language = translator.language();
+					Matcher prefixed = languagePattern.matcher(name);
+					if( prefixed.matches() )
+					{
+						language = prefixed.group(1);
+						name = prefixed.group(2);
+					}
+					String[] parts = StringUtils.split(name, "|");
+					if( parts.length == 0 ) return null;
+					return StringUtils.substitute(translator.get(parts[0], language), "{}", Arrays.copyOfRange(parts, 1, parts.length));
+				default:
+					return null;
+			}
+		}
+		catch(Exception e)
+		{
+			Manager.of(Logger.class).finer(Parameter.class, e);
+			return null;
+		}
 	}
 	
 	/**
