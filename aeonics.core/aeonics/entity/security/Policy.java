@@ -86,6 +86,7 @@ public abstract class Policy extends Item<Policy.Type>
 	/**
 	 * Evaluates the rule of a policy that denies. A policy without a rule (never set or deleted)
 	 * covers nothing and does not deny; a rule that fails to evaluate denies the access (fail closed).
+	 * A rule that cannot complete its evaluation, such as one that relates back to itself, is a failure too.
 	 * @param policy the policy that denies
 	 * @param user the concerned user
 	 * @param context the context data to feed to the rule, may be null
@@ -99,7 +100,7 @@ public abstract class Policy extends Item<Policy.Type>
 			if( rule == null ) return false;
 			return rule.test(user, context);
 		}
-		catch(Exception e)
+		catch(Exception | StackOverflowError e)
 		{
 			Manager.of(Logger.class).warning(Rule.class, e);
 			return true;
@@ -131,7 +132,7 @@ public abstract class Policy extends Item<Policy.Type>
 					if( rule != null )
 						return rule.test(user, context);
 				}
-				catch(Exception e)
+				catch(Exception | StackOverflowError e)
 				{
 					Manager.of(Logger.class).warning(Rule.class, e);
 				}
@@ -283,7 +284,7 @@ public abstract class Policy extends Item<Policy.Type>
 					if( rule != null )
 						return rule.test(user, context);
 				}
-				catch(Exception e)
+				catch(Exception | StackOverflowError e)
 				{
 					Manager.of(Logger.class).warning(Rule.class, e);
 				}
