@@ -363,6 +363,40 @@ public class Template<T extends Entity> implements Documented
 	public <U extends Template<T>> U enforceParameterValidation(boolean value) { enforceParameterValidation = value; return (U) this; }
 	
 	/**
+	 * The checks run before an entity is created or updated
+	 */
+	private List<BiConsumer<Data, T>> onValidate = new ArrayList<>();
+	
+	/**
+	 * Adds a check that runs before an entity is created or updated by this template, before anything is applied or
+	 * registered. The check receives the input data and the existing entity: on update, the entity to modify; on
+	 * creation, the registered entity of the same id that the new one replaces, or null. A check that throws refuses
+	 * the change, which leaves the registry and the entity untouched.
+	 * <p>Unlike {@link #onCreate(BiConsumer)} and {@link #onUpdate(BiConsumer)}, which run once the change is done
+	 * and only log their failures, this is where an entity states the rules a change must follow.</p>
+	 * @param <U> the template type
+	 * @param check the check, throwing to refuse the change
+	 * @return this
+	 */
+	public <U extends Template<T>> U onValidate(BiConsumer<Data, T> check) { if( check != null ) onValidate.add(check); return (U) this; }
+	
+	/**
+	 * Runs the checks that must pass before a change
+	 * @param data the input data
+	 * @param existing the existing entity, may be null
+	 * @throws RuntimeException if a check refuses the change
+	 */
+	private void validate(Data data, T existing)
+	{
+		for( BiConsumer<Data, T> check : onValidate )
+		{
+			try { check.accept(data, existing); }
+			catch(RuntimeException e) { throw e; }
+			catch(Exception e) { throw new IllegalArgumentException(e.getMessage(), e); }
+		}
+	}
+	
+	/**
 	 * A temporary variable used to feed the onCreate and onUpdate callback target
 	 */
 	private ThreadLocal<T> current = new ThreadLocal<>();
@@ -418,6 +452,12 @@ public class Template<T extends Entity> implements Documented
 		
 		if( data.containsKey("type") && !StringUtils.toLowerCase(type()).equals(data.asString("type")) )
 			throw new RuntimeException("Entity type mismatch");
+		
+		if( !onValidate.isEmpty() )
+		{
+			String id = data.asString("id");
+			validate(data, id.isBlank() ? null : Registry.<T>of(category()).get((T e) -> id.equals(e.id())));
+		}
 		
 		Supplier<? extends T> creator = creator();
 		if( creator == null )
@@ -607,6 +647,8 @@ public class Template<T extends Entity> implements Documented
 
 			links.put(r, rels);
 		}
+
+		validate(data, instance);
 
 		if( data.containsKey("name") )
 			instance.name(data.asString("name"));

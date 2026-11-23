@@ -219,7 +219,7 @@ public abstract class Provider extends Item<Provider.Type>
 			public boolean supports(String user)
 			{
 				if( user == null ) return false;
-				return supports(Registry.of(User.class).get((x) -> user.equals(x.login())));
+				return supports(Registry.of(User.class).<User.Type>get(user));
 			}
 			
 			public boolean supports(User.Type user)
@@ -232,7 +232,7 @@ public abstract class Provider extends Item<Provider.Type>
 			{
 				if( !active() ) return null;
 				if( context == null || !context.isMap() || !context.containsKey("username") || !context.containsKey("password") ) return null;
-				User.Type user = Registry.of(User.class).get((u) -> context.asString("username").equals(u.login()));
+				User.Type user = Registry.of(User.class).get(context.asString("username"));
 
 				if( user == null || !user.active() ) return null;
 				Data priv = privateData(user);
@@ -281,13 +281,20 @@ public abstract class Provider extends Item<Provider.Type>
 					return null;
 				}
 				
-				// logins are unique: a new user never takes the login of an existing one
-				if( existing == null && Registry.of(User.class).get((u) -> context.asString("username").equals(u.login())) != null )
+				// the name of a user is its login, unique: a new user never takes the name of an existing one
+				if( existing == null && Registry.of(User.class).get(context.asString("username")) != null )
 					return null;
 				
 				// create user if needed
 				if( existing == null )
-					existing = Factory.of(User.class).get(User.class).create(Data.map().put("parameters", Data.map().put("login", context.asString("username")).put("active", true))).name(context.asString("username"));
+				{
+					try
+					{
+						existing = Factory.of(User.class).get(User.class).create(Data.map().put("name", context.asString("username"))
+							.put("parameters", Data.map().put("active", true)));
+					}
+					catch(IllegalArgumentException e) { return null; }
+				}
 
 				// already joined
 				if( !privateData(existing).isEmpty() ) return existing;

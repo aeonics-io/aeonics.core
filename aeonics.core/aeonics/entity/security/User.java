@@ -27,18 +27,21 @@ import aeonics.util.Tuples.Tuple;
  * <p>The {@link Type#id()} is the unique identifier for a user, it does not carry information but is used to reference users.
  * You should avoid duplicate IDs and those must be stable over time: never change and the same user must always have the same ID.</p>
  * 
- * <p>The {@link Type#login()} is used to perform the authentication, it can be of any form: email, login name or opaque credentials.</p>
+ * <p>The {@link Type#name()} is the login of the user, used to perform the authentication. It can be of any form: email,
+ * login name or opaque credentials. Two users never share a name, in any letter case: a creation or an update that
+ * would give a user the name of another user is refused. A user is found in the registry by its id or its name, never
+ * by its display name.</p>
  * 
- * <p>The {@link Type#name()} is the friendly name of the user. Usually it is identical to the login but it is not a requirement. 
- * Since the name is free text there may be duplicates, so <b>never</b> rely on this information.</p>
+ * <p>The {@link Type#displayName()} is the friendly name of the user, free text shown to people. Display names may
+ * repeat, so <b>never</b> rely on this information to identify a user.</p>
  * 
  * <p>Any other property or profile information is not included by default, you can add them in the custom attributes property, fetch them somehow, or add
  * a related profile entity.</p>
  * <p>Example:</p>
  * <pre>
  * id: 12345-678910
- * login: john.doe@example.com
- * name: Monster2023
+ * name: john.doe@example.com
+ * display_name: Monster2023
  * email: john.doe@example.com (custom attribute)
  * firstname: John (custom attribute)
  * lastname: Doe (custom attribute)
@@ -47,9 +50,9 @@ import aeonics.util.Tuples.Tuple;
 public class User extends Item<User.Type>
 {
 	public static final User.Type ANONYMOUS = new User().template().create(Data.map().put("id", "10000000-1100000000000000"))
-		.name("ANONYMOUS").parameter("login", "ANONYMOUS").internal(true).snapshotMode(SnapshotMode.UPDATE);
+		.name("ANONYMOUS").internal(true).snapshotMode(SnapshotMode.UPDATE);
 	public static final User.Type SYSTEM = new User().template().create(Data.map().put("id", "10000000-1200000000000000"))
-		.name("SYSTEM").parameter("login", "SYSTEM").internal(true).snapshotMode(SnapshotMode.UPDATE);
+		.name("SYSTEM").internal(true).snapshotMode(SnapshotMode.UPDATE);
 	
 	/**
 	 * Superclass for all user entities.
@@ -57,10 +60,15 @@ public class User extends Item<User.Type>
 	public static class Type extends Entity
 	{
 		/**
-		 * Returns the user login
-		 * @return the user login
+		 * Returns the friendly name of the user, or its name (the login) when it has none.
+		 * Display names may repeat: never use it to identify a user.
+		 * @return the display name
 		 */
-		public String login() { return valueOf("login").asString(); }
+		public String displayName()
+		{
+			String value = valueOf("display_name").asString();
+			return value == null || value.isBlank() ? name() : value;
+		}
 		
 		/**
 		 * Returns true if this user is active
@@ -211,7 +219,8 @@ public class User extends Item<User.Type>
 	{
 		return super.template()
 			.summary("User")
-			.description("Users represents a login to the system and can be linked to groups and roles. Users can only login if they are supported by a security provider.")
+			.description("Users represents a login to the system and can be linked to groups and roles. Users can only login if they are supported by a security provider. "
+				+ "The name of a user is its login: two users never share a name, in any letter case.")
 			.add(new Parameter("active")
 				.summary("Active")
 				.description("Whether or not this user is active")
@@ -219,9 +228,9 @@ public class User extends Item<User.Type>
 				.format(Parameter.Format.BOOLEAN)
 				.optional(true)
 				.defaultValue(true))
-			.add(new Parameter("login")
-				.summary("Login")
-				.description("The login name used for authentication. If the login is not set, the user cannot login.")
+			.add(new Parameter("display_name")
+				.summary("Display name")
+				.description("The friendly name of the user, shown to people. It may repeat, so it never identifies a user. When it is not set, the name of the user is shown.")
 				.format(Parameter.Format.TEXT)
 				.optional(true))
 			.add(new Parameter("attributes")
@@ -240,6 +249,18 @@ public class User extends Item<User.Type>
 				.category(Group.class)
 				.summary("Groups")
 				.description("List of user groups."))
+			.onValidate((data, existing) ->
+			{
+				if( !data.containsKey("name") ) return;
+				String name = data.asString("name");
+				if( name == null || name.isBlank() ) throw new IllegalArgumentException("The name of a user is its login, it must not be blank");
+				// a name of the id form could never be found as a login, and could pass for the id of another user
+				if( StringUtils.isId(name) ) throw new IllegalArgumentException("The name of a user must not have the form of an id");
+				String id = existing != null ? existing.id() : data.asString("id");
+				for( User.Type user : Registry.of(User.class) )
+					if( !user.id().equals(id) && name.equalsIgnoreCase(user.name()) )
+						throw new IllegalArgumentException("Another user already has the name " + name);
+			})
 			;
 	}
 }
