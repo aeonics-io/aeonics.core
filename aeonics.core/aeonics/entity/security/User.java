@@ -210,6 +210,30 @@ public class User extends Item<User.Type>
 		}
 	}
 	
+	/**
+	 * Refuses a text holding a character that could mislead a reader or break where the text is written: the quotes
+	 * and angle brackets of markup and identities (<code>&lt; &gt; "</code>), the escape and code characters
+	 * (the backslash and the back quote), control characters, invisible formatting characters (zero width and
+	 * direction marks), line and paragraph separators, spaces other than the plain space, private use, unassigned and
+	 * lone surrogate characters. The single quote, <code>@</code> and the other punctuation are allowed.
+	 * @param text the text
+	 * @param what what the text is, for the message
+	 * @throws IllegalArgumentException if the text holds such a character
+	 */
+	private static void refuseMisleading(String text, String what)
+	{
+		text.codePoints().forEach(c ->
+		{
+			int type = Character.getType(c);
+			if( c == '<' || c == '>' || c == '"' || c == '\\' || c == '`'
+				|| type == Character.CONTROL || type == Character.FORMAT
+				|| type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR
+				|| (type == Character.SPACE_SEPARATOR && c != ' ')
+				|| type == Character.PRIVATE_USE || type == Character.UNASSIGNED || type == Character.SURROGATE )
+				throw new IllegalArgumentException("The " + what + " of a user must not hold the character U+" + String.format("%04X", c));
+		});
+	}
+	
 	protected Class<? extends User.Type> defaultTarget() { return User.Type.class; }
 	protected Supplier<? extends User.Type> defaultCreator() { return User.Type::new; }
 	protected Class<? extends User> category() { return User.class; }
@@ -220,7 +244,7 @@ public class User extends Item<User.Type>
 		return super.template()
 			.summary("User")
 			.description("Users represents a login to the system and can be linked to groups and roles. Users can only login if they are supported by a security provider. "
-				+ "The name of a user is its login: two users never share a name, in any letter case.")
+				+ "The name of a user is its login: two users never share a name, in any letter case. It is trimmed, and follows the same character rules as the display name.")
 			.add(new Parameter("active")
 				.summary("Active")
 				.description("Whether or not this user is active")
@@ -230,7 +254,8 @@ public class User extends Item<User.Type>
 				.defaultValue(true))
 			.add(new Parameter("display_name")
 				.summary("Display name")
-				.description("The friendly name of the user, shown to people. It may repeat, so it never identifies a user. When it is not set, the name of the user is shown.")
+				.description("The friendly name of the user, shown to people. It may repeat, so it never identifies a user. When it is not set, the name of the user is shown. "
+					+ "It is trimmed, and refused when it holds < > \" \\ ` or an invisible, control or unusual space character.")
 				.format(Parameter.Format.TEXT)
 				.optional(true))
 			.add(new Parameter("attributes")
@@ -251,15 +276,25 @@ public class User extends Item<User.Type>
 				.description("List of user groups."))
 			.onValidate((data, existing) ->
 			{
+				// copied and pasted text often carries blanks around it: the name and the display name are trimmed
+				if( data.isMap("parameters") && data.get("parameters").containsKey("display_name") && !data.get("parameters").isNull("display_name") )
+				{
+					String display = data.get("parameters").asString("display_name").strip();
+					refuseMisleading(display, "display name");
+					data.get("parameters").put("display_name", display);
+				}
+				
 				if( !data.containsKey("name") ) return;
-				String name = data.asString("name");
-				if( name == null || name.isBlank() ) throw new IllegalArgumentException("The name of a user is its login, it must not be blank");
+				String name = data.asString("name").strip();
+				if( name.isEmpty() ) throw new IllegalArgumentException("The name of a user is its login, it must not be blank");
 				// a name of the id form could never be found as a login, and could pass for the id of another user
 				if( StringUtils.isId(name) ) throw new IllegalArgumentException("The name of a user must not have the form of an id");
+				refuseMisleading(name, "name");
 				String id = existing != null ? existing.id() : data.asString("id");
 				for( User.Type user : Registry.of(User.class) )
 					if( !user.id().equals(id) && name.equalsIgnoreCase(user.name()) )
 						throw new IllegalArgumentException("Another user already has the name " + name);
+				data.put("name", name);
 			})
 			;
 	}

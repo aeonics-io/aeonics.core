@@ -371,7 +371,11 @@ public class Template<T extends Entity> implements Documented
 	 * Adds a check that runs before an entity is created or updated by this template, before anything is applied or
 	 * registered. The check receives the input data and the existing entity: on update, the entity to modify; on
 	 * creation, the registered entity of the same id that the new one replaces, or null. A check that throws refuses
-	 * the change, which leaves the registry and the entity untouched.
+	 * the change, which leaves the registry and the entity untouched. A check may also normalise the input, for
+	 * instance trim a value, before it is applied.
+	 * <p>The checks and the change are exclusive per category: no other creation or update of the same category
+	 * through a template runs in between, so a check that compares with the other entities of the category, such as a
+	 * unique name, holds. A change made directly on an entity or the registry bypasses the checks.</p>
 	 * <p>Unlike {@link #onCreate(BiConsumer)} and {@link #onUpdate(BiConsumer)}, which run once the change is done
 	 * and only log their failures, this is where an entity states the rules a change must follow.</p>
 	 * @param <U> the template type
@@ -384,7 +388,7 @@ public class Template<T extends Entity> implements Documented
 	 * Runs the checks that must pass before a change
 	 * @param data the input data
 	 * @param existing the existing entity, may be null
-	 * @throws RuntimeException if a check refuses the change
+	 * @throws IllegalArgumentException if a check refuses the change
 	 */
 	private void validate(Data data, T existing)
 	{
@@ -418,6 +422,7 @@ public class Template<T extends Entity> implements Documented
 	 * Creates a new entity instance and sets the basic properties and relationships.
 	 * If a custom builder is set, it is then called.
 	 * @return an instance of the target entity
+	 * @throws IllegalArgumentException if a check refuses the creation
 	 * @throws RuntimeException if an error happens during initialization
 	 */
 	public T create() { return create(null); }
@@ -438,6 +443,7 @@ public class Template<T extends Entity> implements Documented
 	 * template, so a payload can never be restored by the wrong one.</p>
 	 * @param data the user input data
 	 * @return an instance of the target entity
+	 * @throws IllegalArgumentException if the input is refused: an invalid value, or a check that refuses it
 	 * @throws RuntimeException if an error happens during initialization
 	 */
 	public T create(Data data)
@@ -445,14 +451,53 @@ public class Template<T extends Entity> implements Documented
 		if( data == null ) data = Data.map();
 		
 		if( data.containsKey("mode") && SnapshotMode.FULL != SnapshotMode.valueOf(data.asString("mode")) )
-			throw new RuntimeException("Incompatible snapshot mode");
+			throw new IllegalArgumentException("Incompatible snapshot mode");
 		
 		if( data.containsKey("category") && !category().equals(data.asString("category")) )
-			throw new RuntimeException("Entity category mismatch");
+			throw new IllegalArgumentException("Entity category mismatch");
 		
 		if( data.containsKey("type") && !StringUtils.toLowerCase(type()).equals(data.asString("type")) )
-			throw new RuntimeException("Entity type mismatch");
+			throw new IllegalArgumentException("Entity type mismatch");
 		
+		// the checks and the registration are exclusive per category, so that a check sees every registered entity
+		T instance;
+		synchronized( Registry.of(category()) ) { instance = build(data); }
+		
+		// the configuration watches call the entity at once, so they are set outside the lock
+		if( Manager.of(Config.class) != null )
+		{
+			Config configManager = Manager.of(Config.class);
+			for( String config : configs )
+				configManager.watch(config, instance::config);
+		}
+		
+		// set the temporary instance for the callback, and restore the previous one after (nested calls)
+		T previous = current.get();
+		current.set(instance);
+		
+		// trigger the generic callback
+		try { onCreate.trigger(data); }
+		catch(Exception e) { Manager.of(Logger.class).warning(Template.class, e); }
+		finally
+		{
+			if( previous == null ) current.remove();
+			else current.set(previous);
+		}
+		
+		// trigger the instance specific callback
+		instance.onCreate().trigger(data);
+		
+		return instance;
+	}
+	
+	/**
+	 * Checks the input, then builds and registers the new instance
+	 * @param data the user input data
+	 * @return the registered instance
+	 * @throws RuntimeException if the input is refused or an error happens during initialization
+	 */
+	private T build(Data data)
+	{
 		if( !onValidate.isEmpty() )
 		{
 			String id = data.asString("id");
@@ -485,13 +530,13 @@ public class Template<T extends Entity> implements Documented
 		if( data.containsKey("parameters") && !data.isNull("parameters") ) data_parameters = data.get("parameters");
 		else data_parameters = Data.map();
 		if( !data_parameters.isMap() )
-			throw new RuntimeException("Invalid entity parameters");
+			throw new IllegalArgumentException("Invalid entity parameters");
 		
 		for( Parameter p : parameters.values() )
 		{
 			Data value = data_parameters.get(p.name());
 			if( enforceParameterValidation() && !p.validate(value) )
-				throw new RuntimeException("Invalid value for parameter " + p.name());
+				throw new IllegalArgumentException("Invalid value for parameter " + p.name());
 			
 			if( p.format().equals(Parameter.Format.JSON) && value.isString() )
 				value = Json.decode(value.asString());
@@ -503,7 +548,7 @@ public class Template<T extends Entity> implements Documented
 		if( data.containsKey("relationships") && !data.isNull("relationships") ) data_relationships = data.get("relationships");
 		else data_relationships = Data.map();
 		if( !data_relationships.isMap() )
-			throw new RuntimeException("Invalid entity relationships");
+			throw new IllegalArgumentException("Invalid entity relationships");
 		
 		for( Relationship r : relationships.values() )
 		{
@@ -513,7 +558,7 @@ public class Template<T extends Entity> implements Documented
 			if( !rels.isList() ) rels = Data.list().add(rels);
 			
 			if( (r.min() > 0 && rels.size() < r.min()) || (r.max() > 0 && rels.size() > r.max()) )
-				throw new RuntimeException("Invalid count for relationship " + r.name());
+				throw new IllegalArgumentException("Invalid count for relationship " + r.name());
 			
 			for( Data link : rels )
 			{
@@ -521,7 +566,7 @@ public class Template<T extends Entity> implements Documented
 				{
 					Data value = link.get(p.name());
 					if( enforceParameterValidation() && !p.validate(value) )
-						throw new RuntimeException("Invalid value for parameter " + p.name() + " of relationship " + r.name());
+						throw new IllegalArgumentException("Invalid value for parameter " + p.name() + " of relationship " + r.name());
 					
 					if( p.format().equals(Parameter.Format.JSON) && value.isString() )
 						link.put(p.name(), Json.decode(value.asString()));
@@ -530,32 +575,8 @@ public class Template<T extends Entity> implements Documented
 			}
 		}
 		
-		if( Manager.of(Config.class) != null )
-		{
-			Config configManager = Manager.of(Config.class);
-			for( String config : configs )
-				configManager.watch(config, instance::config);
-		}
-		
 		// force the instance in the registry
 		Registry.add(instance);
-		
-		// set the temporary instance for the callback, and restore the previous one after (nested calls)
-		T previous = current.get();
-		current.set(instance);
-		
-		// trigger the generic callback
-		try { onCreate.trigger(data); }
-		catch(Exception e) { Manager.of(Logger.class).warning(Template.class, e); }
-		finally
-		{
-			if( previous == null ) current.remove();
-			else current.set(previous);
-		}
-		
-		// trigger the instance specific callback
-		instance.onCreate().trigger(data);
-		
 		return instance;
 	}
 	
@@ -573,83 +594,69 @@ public class Template<T extends Entity> implements Documented
 	public <U extends Template<T>> U onUpdate(BiConsumer<Data, T> handler) { this.onUpdate.then(handler); return (U) this; }
 	
 	/**
-	 * Updates an existing entity given new parameters. By default, all parameter values and relationships are updated.
-	 * Although, the entity might need to be notified about the change if necessary.
-	 * If a custom modifier is set, it is called after updating the parameters and relationships.
-	 * If the entity cannot be updated, override this method and throw an exception instead.
-	 *
-	 * <p>Only the keys present in the input are considered: a parameter that is absent keeps its
-	 * current value, while a relationship that is present replaces the whole set of relations of
-	 * that name. The identity is never modified, so an <code>id</code>, <code>category</code>,
-	 * <code>type</code> or <code>internal</code> entry is ignored rather than refused.</p>
-	 *
-	 * <p>The whole input is validated before anything is applied, so an update that throws leaves
-	 * the entity untouched.</p>
+	 * Checks the input, then applies it to the instance
 	 * @param data the new user input data
 	 * @param instance the existing instance to modify
-	 * @return the modified instance
-	 * @throws RuntimeException if an error happens during the update
+	 * @throws IllegalArgumentException if the input is refused: an invalid value, or a check that refuses it
 	 */
-	public T update(Data data, T instance)
+	private void change(Data data, T instance)
 	{
-		if( data == null || !data.isMap() || data.isEmpty() || instance == null ) return instance;
+		validate(data, instance);
 
 		Data data_parameters;
 		if( data.containsKey("parameters") && !data.isNull("parameters") ) data_parameters = data.get("parameters");
 		else data_parameters = Data.map();
 		if( !data_parameters.isMap() )
-			throw new RuntimeException("Invalid entity parameters");
-
+			throw new IllegalArgumentException("Invalid entity parameters");
+		
 		Data data_relationships;
 		if( data.containsKey("relationships") && !data.isNull("relationships") ) data_relationships = data.get("relationships");
 		else data_relationships = Data.map();
 		if( !data_relationships.isMap() )
-			throw new RuntimeException("Invalid entity relationships");
-
+			throw new IllegalArgumentException("Invalid entity relationships");
+		
 		Map<Parameter, Data> values = new LinkedHashMap<>();
 		for( Parameter p : parameters.values() )
 		{
 			if( !data_parameters.containsKey(p.name()) ) continue;
-
+		
 			Data value = data_parameters.get(p.name());
 			if( enforceParameterValidation() && !p.validate(value) )
-				throw new RuntimeException("Invalid value for parameter " + p.name());
-
+				throw new IllegalArgumentException("Invalid value for parameter " + p.name());
+		
 			if( p.format().equals(Parameter.Format.JSON) && value.isString() )
 				value = Json.decode(value.asString());
-
+		
 			values.put(p, value);
 		}
-
+		
 		Map<Relationship, Data> links = new LinkedHashMap<>();
 		for( Relationship r : relationships.values() )
 		{
 			if( !data_relationships.containsKey(r.name()) ) continue;
-
+		
 			Data rels = data_relationships.get(r.name());
 			if( !rels.isList() ) rels = Data.list().add(rels);
-
+		
 			if( (r.min() > 0 && rels.size() < r.min()) || (r.max() > 0 && rels.size() > r.max()) )
-				throw new RuntimeException("Invalid count for relationship " + r.name());
-
+				throw new IllegalArgumentException("Invalid count for relationship " + r.name());
+		
 			for( Data link : rels )
 			{
 				for( Parameter p : r.parameters().values() )
 				{
 					Data value = link.get(p.name());
 					if( enforceParameterValidation() && !p.validate(value) )
-						throw new RuntimeException("Invalid value for parameter " + p.name() + " of relationship " + r.name());
-
+						throw new IllegalArgumentException("Invalid value for parameter " + p.name() + " of relationship " + r.name());
+		
 					if( p.format().equals(Parameter.Format.JSON) && value.isString() )
 						link.put(p.name(), Json.decode(value.asString()));
 				}
 			}
-
+		
 			links.put(r, rels);
 		}
-
-		validate(data, instance);
-
+		
 		if( data.containsKey("name") )
 			instance.name(data.asString("name"));
 
@@ -666,6 +673,34 @@ public class Template<T extends Entity> implements Documented
 			for( Data one : link.getValue() )
 				instance.addUncheckedRelation(link.getKey().name(), one.asString("id"), one);
 		}
+	}
+	
+	/**
+	 * Updates an existing entity given new parameters. By default, all parameter values and relationships are updated.
+	 * Although, the entity might need to be notified about the change if necessary.
+	 * If a custom modifier is set, it is called after updating the parameters and relationships.
+	 * If the entity cannot be updated, override this method and throw an exception instead.
+	 *
+	 * <p>Only the keys present in the input are considered: a parameter that is absent keeps its
+	 * current value, while a relationship that is present replaces the whole set of relations of
+	 * that name. The identity is never modified, so an <code>id</code>, <code>category</code>,
+	 * <code>type</code> or <code>internal</code> entry is ignored rather than refused.</p>
+	 *
+	 * <p>The whole input is validated before anything is applied, so an update that throws leaves
+	 * the entity untouched.</p>
+	 * @param data the new user input data
+	 * @param instance the existing instance to modify
+	 * @return the modified instance
+	 * @throws IllegalArgumentException if the input is refused: an invalid value, or a check that refuses it
+	 * @throws RuntimeException if an error happens during the update
+	 */
+	public T update(Data data, T instance)
+	{
+		if( data == null || !data.isMap() || data.isEmpty() || instance == null ) return instance;
+
+		// the checks and the change are exclusive per category, so that a check sees every other entity as it is,
+		// and the input is read once the checks have normalised it
+		synchronized( Registry.of(category()) ) { change(data, instance); }
 
 		// set the temporary instance for the callback, and restore the previous one after (nested calls)
 		T previous = current.get();
