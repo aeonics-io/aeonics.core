@@ -491,25 +491,8 @@ public abstract class Storage extends Item<Storage.Type>
 		{
 			// the root is checked before the entity is created or updated, so a refused store is never registered
 			// and a refused update keeps the previous root
-			Template<File.Type> template = new Template<File.Type>((Class<? extends File.Type>) target(), type(), category())
-			{
-				@Override
-				public File.Type create(Data data)
-				{
-					refuseFileRoot(data);
-					return super.create(data);
-				}
-				
-				@Override
-				public File.Type update(Data data, File.Type instance)
-				{
-					refuseFileRoot(data);
-					return super.update(data, instance);
-				}
-			};
-			
-			return template
-				.creator((Supplier<? extends File.Type>) creator())
+			return (Template<File.Type>) super.template()
+				.onValidate((data, existing) -> refuseFileRoot(data))
 				.summary("Local file storage")
 				.description("This storage is a direct access to the hard drive and stores the content in files as provided by the underlying operating system.")
 				.add(new Parameter("root")

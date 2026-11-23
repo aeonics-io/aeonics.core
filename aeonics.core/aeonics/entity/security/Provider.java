@@ -219,7 +219,7 @@ public abstract class Provider extends Item<Provider.Type>
 			public boolean supports(String user)
 			{
 				if( user == null ) return false;
-				return supports(Registry.of(User.class).<User.Type>get(user));
+				return supports(Registry.of(User.class).<User.Type>get(user.strip()));
 			}
 			
 			public boolean supports(User.Type user)
@@ -232,13 +232,14 @@ public abstract class Provider extends Item<Provider.Type>
 			{
 				if( !active() ) return null;
 				if( context == null || !context.isMap() || !context.containsKey("username") || !context.containsKey("password") ) return null;
-				User.Type user = Registry.of(User.class).get(context.asString("username"));
+				// copied and pasted credentials often carry blanks around them: the login and the password are trimmed
+				User.Type user = Registry.of(User.class).get(context.asString("username").strip());
 
 				if( user == null || !user.active() ) return null;
 				Data priv = privateData(user);
 				if( priv.isEmpty() ) return null;
 				
-				String hash = Manager.of(Security.class).hash(context.asString("password"), priv.asString("salt"));
+				String hash = Manager.of(Security.class).hash(context.asString("password").strip(), priv.asString("salt"));
 				// constant time comparison
 				if( MessageDigest.isEqual(hash.getBytes(StandardCharsets.UTF_8), priv.asString("password").getBytes(StandardCharsets.UTF_8)) ) return user;
 				else return null;
@@ -250,6 +251,8 @@ public abstract class Provider extends Item<Provider.Type>
 			 * Joins this provider with a <code>username</code> and either a <code>password</code>, checked against the
 			 * complexity policy, or a <code>hash</code> and <code>salt</code> that are stored as given: only a trusted
 			 * caller passes those. A join without credentials is refused, and so is a new user whose login already exists.
+			 * The username and the password are trimmed: a given hash must be the hash of the trimmed password, or the
+			 * password never authenticates.
 			 */
 			public synchronized User.Type join(Data context, User.Type existing)
 			{
@@ -257,9 +260,12 @@ public abstract class Provider extends Item<Provider.Type>
 				
 				Data priv = Data.map().put("password", null).put("salt", null);
 				
+				String username = context.asString("username").strip();
+				
 				if( context.containsKey("password") )
 				{
-					long complexity = complexity(context.asString("password"));
+					String password = context.asString("password").strip();
+					long complexity = complexity(password);
 					if( complexity < valueOf("complexity").asLong() )
 					{
 						Manager.of(Logger.class).warning(this.getClass(), "Password complexity requirement not met");
@@ -267,7 +273,7 @@ public abstract class Provider extends Item<Provider.Type>
 					}
 	
 					priv.put("salt", Manager.of(Security.class).randomHash());
-					priv.put("password", Manager.of(Security.class).hash(context.asString("password"), priv.asString("salt")));
+					priv.put("password", Manager.of(Security.class).hash(password, priv.asString("salt")));
 				}
 				else if( context.containsKey("hash") && context.containsKey("salt") )
 				{
@@ -282,7 +288,7 @@ public abstract class Provider extends Item<Provider.Type>
 				}
 				
 				// the name of a user is its login, unique: a new user never takes the name of an existing one
-				if( existing == null && Registry.of(User.class).get(context.asString("username")) != null )
+				if( existing == null && Registry.of(User.class).get(username) != null )
 					return null;
 				
 				// create user if needed
@@ -290,7 +296,7 @@ public abstract class Provider extends Item<Provider.Type>
 				{
 					try
 					{
-						existing = Factory.of(User.class).get(User.class).create(Data.map().put("name", context.asString("username"))
+						existing = Factory.of(User.class).get(User.class).create(Data.map().put("name", username)
 							.put("parameters", Data.map().put("active", true)));
 					}
 					catch(IllegalArgumentException e) { return null; }
