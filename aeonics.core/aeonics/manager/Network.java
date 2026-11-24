@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.security.KeyFactory;
+import java.security.KeyStore;
 import java.security.Principal;
 import java.security.PrivateKey;
 import java.security.SecureRandom;
@@ -35,8 +36,9 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509ExtendedKeyManager;
-import javax.net.ssl.X509TrustManager;
+import javax.net.ssl.X509ExtendedTrustManager;
 
 import aeonics.data.Data;
 import aeonics.util.Callback;
@@ -66,6 +68,9 @@ public abstract class Network extends Manager.Type
 	 * 
 	 * <p>A server certificate is mandatory in case of a server connection.</p>
 	 * <p>A client certificate is optional in case of a client connection.</p>
+	 * <p>A client connection authenticates the server: with its verifier when one is set ({@link #withServerVerifier(Consumer)}),
+	 * otherwise against the default trust store of the platform. Accepting any server certificate must be asked for
+	 * explicitly ({@link #withAnyServer()}).</p>
 	 * <p>A server or client certificate that does not match the connection type will not be used.</p>
 	 */
 	public static class SecurityOptions
@@ -152,7 +157,7 @@ public abstract class Network extends Manager.Type
 		 */
 		public SecurityOptions withClientCertificate(String certificate, String key) throws Exception
 		{
-			if( certificate == null || key == null ) { serverCertificate = null; return this; }
+			if( certificate == null || key == null ) { clientCertificate = null; return this; }
 			
 			X509Certificate cert = certificate(certificate);
 			PrivateKey key2 = privateKey(cert, key);
@@ -369,6 +374,32 @@ public abstract class Network extends Manager.Type
 		public Consumer<X509Certificate> clientCertificateVerifier() { return clientCertificateVerifier; }
 		
 		/**
+		 * Accepts any server certificate without verification, in place of the default trust store.
+		 * <p><b>Caution:</b> the connection is encrypted but the server is <b>not</b> authenticated: anyone able to
+		 * intercept the traffic can impersonate the server. Prefer a verifier ({@link #withServerVerifier(Consumer)})
+		 * whenever the server certificate or its issuer is known.</p>
+		 * @return this
+		 */
+		public SecurityOptions withAnyServer()
+		{
+			anyServer = true;
+			return this;
+		}
+		
+		/**
+		 * Whether any server certificate is accepted
+		 */
+		private boolean anyServer = false;
+		
+		/**
+		 * Returns whether any server certificate is accepted
+		 * @return true if any server certificate is accepted
+		 * @hidden
+		 */
+		@Internal
+		public boolean anyServer() { return anyServer; }
+		
+		/**
 		 * Sets a certificate verifier that can be used by the client to validate the server certificate.
 		 * If the server certificate is not admissible, the verifier must throw an exception.
 		 * @param verifier the verifier function that accepts the server certificate
@@ -555,34 +586,92 @@ public abstract class Network extends Manager.Type
 	/**
 	 * Returns a trust manager that matches the provided security options.
 	 * This is useful to initialize SSL connections.
-	 * @param options the security options (may be null)
+	 * <ul>
+	 * <li>A server certificate is checked by the server verifier when one is set, accepted without verification
+	 * when {@link SecurityOptions#withAnyServer()} is set, and otherwise checked against the default trust store of the
+	 * platform.</li>
+	 * <li>A client certificate is checked by the client verifier, which is when the server asks for one.</li>
+	 * <li>A verifier never accepts a missing or empty certificate chain.</li>
+	 * </ul>
+	 * @param options the security options (may be null, then the server is checked against the default trust store)
 	 * @return a matching trust manager
 	 */
 	public static TrustManager trustManager(SecurityOptions options)
 	{
-		return new X509TrustManager()
+		return new X509ExtendedTrustManager()
 		{
-			public void checkClientTrusted(java.security.cert.X509Certificate[] certs, String authType) throws CertificateException
+			private void checkClient(X509Certificate[] certs) throws CertificateException
 			{
-				if( certs != null && certs.length > 0 && options != null && options.clientCertificateVerifier() != null )
-				{
-					// we only give the actual cert, not the chain
-					try { options.clientCertificateVerifier().accept(certs[0]); }
-					catch(Exception e) { throw new CertificateException("Client certificate not trusted"); }
-				}
+				if( options == null || options.clientCertificateVerifier() == null ) return;
+				if( certs == null || certs.length == 0 ) throw new CertificateException("Client certificate missing");
+				// we only give the actual cert, not the chain
+				try { options.clientCertificateVerifier().accept(certs[0]); }
+				catch(Exception e) { throw new CertificateException("Client certificate not trusted"); }
 			}
-			public void checkServerTrusted(java.security.cert.X509Certificate[] certs, String authType) throws CertificateException
+			
+			/**
+			 * Checks the server certificate with the verifier, or accepts it, or returns false to leave it to the
+			 * default trust store
+			 */
+			private boolean checkServer(X509Certificate[] certs) throws CertificateException
 			{
-				if( certs != null && certs.length > 0 && options != null && options.serverCertificateVerifier() != null )
+				if( options != null && options.serverCertificateVerifier() != null )
 				{
+					if( certs == null || certs.length == 0 ) throw new CertificateException("Server certificate missing");
 					// we only give the actual cert, not the chain
 					try { options.serverCertificateVerifier().accept(certs[0]); }
 					catch(Exception e) { throw new CertificateException("Server certificate not trusted"); }
+					return true;
 				}
+				return options != null && options.anyServer();
 			}
-			private final X509Certificate[] empty = new java.security.cert.X509Certificate[0];
-			public java.security.cert.X509Certificate[] getAcceptedIssuers() { return empty; }
+			
+			public void checkClientTrusted(X509Certificate[] certs, String authType) throws CertificateException { checkClient(certs); }
+			public void checkClientTrusted(X509Certificate[] certs, String authType, Socket socket) throws CertificateException { checkClient(certs); }
+			public void checkClientTrusted(X509Certificate[] certs, String authType, SSLEngine engine) throws CertificateException { checkClient(certs); }
+			
+			public void checkServerTrusted(X509Certificate[] certs, String authType) throws CertificateException
+			{
+				if( !checkServer(certs) ) defaultTrustManager().checkServerTrusted(certs, authType);
+			}
+			public void checkServerTrusted(X509Certificate[] certs, String authType, Socket socket) throws CertificateException
+			{
+				if( !checkServer(certs) ) defaultTrustManager().checkServerTrusted(certs, authType, socket);
+			}
+			public void checkServerTrusted(X509Certificate[] certs, String authType, SSLEngine engine) throws CertificateException
+			{
+				if( !checkServer(certs) ) defaultTrustManager().checkServerTrusted(certs, authType, engine);
+			}
+			
+			private final X509Certificate[] empty = new X509Certificate[0];
+			public X509Certificate[] getAcceptedIssuers() { return empty; }
 		};
+	}
+	
+	/**
+	 * The trust manager of the default trust store of the platform, created on first use
+	 */
+	private static volatile X509ExtendedTrustManager defaultTrustManager = null;
+	
+	/**
+	 * Returns the trust manager of the default trust store of the platform
+	 * @return the default trust manager
+	 * @throws CertificateException if the default trust store cannot be loaded
+	 */
+	private static X509ExtendedTrustManager defaultTrustManager() throws CertificateException
+	{
+		X509ExtendedTrustManager manager = defaultTrustManager;
+		if( manager != null ) return manager;
+		try
+		{
+			TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+			factory.init((KeyStore) null);
+			for( TrustManager tm : factory.getTrustManagers() )
+				if( tm instanceof X509ExtendedTrustManager )
+					return defaultTrustManager = (X509ExtendedTrustManager) tm;
+		}
+		catch(Exception e) { throw new CertificateException("The default trust store cannot be loaded", e); }
+		throw new CertificateException("The default trust store cannot be loaded");
 	}
 	
 	/**

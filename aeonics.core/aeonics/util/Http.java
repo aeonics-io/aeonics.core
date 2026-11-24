@@ -78,7 +78,7 @@ public class Http
 	 */
 	public static SSLContext trustAll()
 	{
-		return Network.sslContext(null, true);
+		return Network.sslContext(new Network.SecurityOptions().withAnyServer(), true);
 	}
 
 	/**
