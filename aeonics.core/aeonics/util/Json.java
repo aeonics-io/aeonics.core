@@ -208,20 +208,22 @@ public class Json
 					case '\'': u[size++] = '\''; break;
 					case '/':  u[size++] = '/'; break;
 					
-					case 'u': // unicode escape
-						try
+					case 'u': // unicode escape: exactly four hex digits, otherwise kept as is
+						if( i + 4 < u.length )
 						{
-							if( u.length - i >= 4 )
+							int c = 0;
+							for( int h = 1; h <= 4 && c >= 0; h++ )
 							{
-								char c = (char) Integer.parseInt(s.substring(i+1, i+5), 16);
-								u[size++] = c;
+								char x = s.charAt(i+h);
+								int digit = x >= '0' && x <= '9' ? x - '0' : x >= 'a' && x <= 'f' ? x - 'a' + 10 : x >= 'A' && x <= 'F' ? x - 'A' + 10 : -1;
+								c = digit < 0 ? -1 : (c << 4) | digit;
+							}
+							if( c >= 0 )
+							{
+								u[size++] = (char) c;
 								i += 4;
 								break;
 							}
-						}
-						catch(NumberFormatException x)
-						{
-							// invalid escape sequence
 						}
 						// fall through
 						
@@ -238,17 +240,32 @@ public class Json
 	}
 
 	/**
-	 * Decodes the input json into a data structure
+	 * Decodes the input json into a data structure.
+	 * <p>Valid JSON is read as RFC 8259 defines it, and malformed input is read leniently: an unparseable token is a
+	 * string, a missing object value is null, an unterminated comment or container ends at the end of the input,
+	 * and <code>=</code> and <code>;</code> act as <code>:</code> and <code>,</code>. A number beyond the range of a double is kept as its text.</p>
 	 * @param json the input text
-	 * @return the parsed data
+	 * @return the parsed data, empty when the input is null or blank
+	 * @throws IllegalArgumentException if the input nests deeper than {@link #MAX_DEPTH} levels, or uses a container as an object key
 	 */
-	public static Data decode(String json) { return Decoder.parse(json, new Decoder.State()); }
+	public static Data decode(String json)
+	{
+		if( json == null ) return Data.empty();
+		return Decoder.parse(json, new Decoder.State());
+	}
+	
+	/**
+	 * The maximum nesting of maps and lists the decoder reads; deeper input is refused
+	 */
+	public static final int MAX_DEPTH = 512;
 	
 	private static class Decoder
 	{
 		private static class State
 		{
-			int mark, i, length = 0;
+			int mark, i, length, depth = 0;
+			/** whether the last separators read held an entry separator (<code>,</code> or <code>;</code>) */
+			boolean entry = false;
 		}
 			
 		private enum Mode
@@ -289,6 +306,7 @@ public class Json
 		private static Mode whatIsNext(String data, State state)
 		{
 			char b = 0;
+			state.entry = false;
 			
 			// eat whitespaces and separators: '=' acts as ':' and ';' acts as ','
 			// every character that ends an unquoted token must be consumed here or below,
@@ -296,7 +314,8 @@ public class Json
 			for( ; state.i < state.length ; state.i++ )
 			{
 				b = data.charAt(state.i);
-				if( b != ' ' && b != '\t' && b != '\r' && b != '\n' && b != ',' && b != ':' && b != ';' && b != '=' ) break;
+				if( b == ',' || b == ';' ) state.entry = true;
+				else if( b != ' ' && b != '\t' && b != '\r' && b != '\n' && b != ':' && b != '=' ) break;
 			}
 			
 			if( state.i >= state.length ) return Mode.EOF;
@@ -305,9 +324,9 @@ public class Json
 			{
 				case '\'': state.mark = ++state.i; return Mode.SINGLEQUOTED;
 				case '"': state.mark = ++state.i; return Mode.DOUBLEQUOTED;
-				case '[': case '(': state.mark = ++state.i; return Mode.ARRAY;
+				case '[': state.mark = ++state.i; return Mode.ARRAY;
 				case '{': state.mark = ++state.i; return Mode.MAP;
-				case '}': case ']': case ')': state.mark = ++state.i; return Mode.END;
+				case '}': case ']': state.mark = ++state.i; return Mode.END;
 				case '/':
 				{
 					if( state.i < state.length-1 )
@@ -395,25 +414,70 @@ public class Json
 			else if( value.length() == 4 && value.equals("null") ) return null;
 			else if( value.length() == 5 && value.equals("false") ) return false;
 			else if( value.length() == 4 && value.equals("true") ) return true;
-			else if( StringUtils.isInteger(value) ) return Long.parseLong(value);
-			else if( StringUtils.isFloatingPoint(value) ) return Double.parseDouble(value);
-			else return value;
+			else return number(value);
+		}
+		
+		/**
+		 * Reads a number: an optional sign, digits with an optional decimal point (<code>01</code>, <code>.5</code> and
+		 * <code>1.</code> are accepted), and an optional signed exponent. An integer beyond the range of a long, or any
+		 * number with a fraction or an exponent, is a double.
+		 * @param value the token
+		 * @return the number, or the token itself when it is not a number or does not fit in a double
+		 */
+		private static Object number(String value)
+		{
+			int i = 0, length = value.length();
+			if( i < length && (value.charAt(i) == '+' || value.charAt(i) == '-') ) i++;
+			int digits = 0;
+			for( ; i < length && value.charAt(i) >= '0' && value.charAt(i) <= '9'; i++ ) digits++;
+			boolean integer = true;
+			if( i < length && value.charAt(i) == '.' )
+			{
+				integer = false;
+				for( i++; i < length && value.charAt(i) >= '0' && value.charAt(i) <= '9'; i++ ) digits++;
+			}
+			if( digits == 0 ) return value;
+			if( i < length && (value.charAt(i) == 'e' || value.charAt(i) == 'E') )
+			{
+				integer = false;
+				i++;
+				if( i < length && (value.charAt(i) == '+' || value.charAt(i) == '-') ) i++;
+				int exponent = 0;
+				for( ; i < length && value.charAt(i) >= '0' && value.charAt(i) <= '9'; i++ ) exponent++;
+				if( exponent == 0 ) return value;
+			}
+			if( i < length ) return value;
+			
+			// a long holds every integer of up to 18 digits, 19-digit ones are tried, longer ones are doubles
+			if( integer && digits <= 19 )
+			{
+				try { return Long.parseLong(value); }
+				catch(NumberFormatException e) { /* beyond the range of a long */ }
+			}
+			double d = Double.parseDouble(value);
+			return Double.isFinite(d) ? (Object) d : value;
 		}
 		
 		private static Data parseMap(String data, State state)
 		{
+			if( ++state.depth > MAX_DEPTH ) throw new IllegalArgumentException("Nesting deeper than " + MAX_DEPTH + " levels");
 			Map<String, Object> map = new HashMap<String, Object>();
 			
 			String key = null;
 			while( true )
 			{
 				Mode next = whatIsNext(data, state);
+				// a key followed by an entry separator or the end of the container has no value
+				if( key != null && (state.entry || next == Mode.END || next == Mode.EOF) )
+				{
+					map.put(key, null);
+					key = null;
+				}
+				
 				switch(next)
 				{
 					case EOF:
-						if( key != null ) map.put(key, null);
-						// fallthrough
-					case END: return Data.of(map);
+					case END: state.depth--; return Data.of(map);
 					case ARRAY:
 						if( key == null ) throw new IllegalArgumentException("Array cannot be used as Object key");
 						map.put(key, parseArray(data, state));
@@ -456,6 +520,7 @@ public class Json
 		
 		private static Data parseArray(String data, State state)
 		{
+			if( ++state.depth > MAX_DEPTH ) throw new IllegalArgumentException("Nesting deeper than " + MAX_DEPTH + " levels");
 			Data array = Data.list();
 			
 			while( true )
@@ -464,7 +529,7 @@ public class Json
 				switch(next)
 				{
 					case EOF:
-					case END:          return array;
+					case END:          state.depth--; return array;
 					case ARRAY:        array.add(parseArray(data, state));        break;
 					case MAP:          array.add(parseMap(data, state));          break;
 					case UNQUOTED:     array.add(rawValueFromUnquoted(parseUnQuoted(data, state)));     break;
@@ -478,20 +543,16 @@ public class Json
 		
 		private static void skipCommentBlock(String data, State state)
 		{
-			char b = 0;
 			for( ; state.i < state.length-1; state.i++ )
 			{
-				b = data.charAt(state.i);
-				if( b == '*' )
+				if( data.charAt(state.i) == '*' && data.charAt(state.i+1) == '/' )
 				{
-					b = data.charAt(++state.i);
-					if( b == '/' )
-					{
-						state.i++;
-						return;
-					}
+					state.i += 2;
+					return;
 				}
 			}
+			// unterminated: the comment ends the input
+			state.i = state.length;
 		}
 		
 		private static void skipCommentLine(String data, State state)
