@@ -675,7 +675,8 @@ public abstract class Network extends Manager.Type
 	}
 	
 	/**
-	 * Returns an ssl engine that matches the provided security options
+	 * Returns an ssl engine that matches the provided security options.
+	 * When the options are null or do not list protocols or ciphers, the configured defaults apply.
 	 * @param options the security options (may be null)
 	 * @param clientMode whether or not the role is client (or otherwise server)
 	 * @return a matching ssl engine
@@ -686,73 +687,70 @@ public abstract class Network extends Manager.Type
 		{
 			SSLEngine ssl = sslContext(options, clientMode).createSSLEngine();
 			
-			if( options != null )
+			SSLParameters params = ssl.getSSLParameters();
+			
+			List<String> protocols = options == null ? null : options.protocols();
+			if( protocols == null || protocols.isEmpty() )
 			{
-				SSLParameters params = ssl.getSSLParameters();
-				
-				List<String> protocols = options.protocols();
-				if( protocols == null || protocols.isEmpty() )
+				if( Manager.of(Config.class).contains(Network.class, "tls.default.protocols") )
 				{
-					if( Manager.of(Config.class).contains(Network.class, "tls.default.protocols") )
+					Data defaults = Manager.of(Config.class).get(Network.class, "tls.default.protocols");
+					if( defaults.isList() && !defaults.isEmpty() )
 					{
-						Data defaults = Manager.of(Config.class).get(Network.class, "tls.default.protocols");
-						if( defaults.isList() && !defaults.isEmpty() )
-						{
-							protocols = new ArrayList<String>(defaults.size());
-							for( Data p : defaults ) protocols.add(p.asString());
-						}
-						else
-							protocols = null;
+						protocols = new ArrayList<String>(defaults.size());
+						for( Data p : defaults ) protocols.add(p.asString());
 					}
+					else
+						protocols = null;
 				}
-				
-				if( protocols != null && !protocols.isEmpty() )
-				{
-					List<String> supported = new LinkedList<String>();
-					Collections.addAll(supported, ssl.getSupportedProtocols()); 
-					supported.retainAll(protocols);
-					if( !supported.isEmpty() )
-						params.setProtocols(supported.toArray(new String[supported.size()]));
-				}
-				
-				List<String> ciphers = options.ciphers();
-				if( ciphers == null || ciphers.isEmpty() )
-				{
-					if( Manager.of(Config.class).contains(Network.class, "tls.default.ciphers") )
-					{
-						Data defaults = Manager.of(Config.class).get(Network.class, "tls.default.ciphers");
-						if( defaults.isList() && !defaults.isEmpty() )
-						{
-							ciphers = new ArrayList<String>(defaults.size());
-							for( Data c : defaults ) ciphers.add(c.asString());
-						}
-						else
-							ciphers = null;
-					}
-				}
-				
-				if( ciphers != null && !ciphers.isEmpty() )
-				{
-					List<String> supported = new LinkedList<String>();
-					Collections.addAll(supported, ssl.getSupportedCipherSuites());
-					supported.retainAll(ciphers);
-					if( !supported.isEmpty() )
-						params.setCipherSuites(supported.toArray(new String[supported.size()]));
-				}
-				
-				if( options.alpn() != null )
-				{
-					List<String> supported = options.alpn();
-					params.setApplicationProtocols(supported.toArray(new String[supported.size()]));
-				}
-				
-				if( !clientMode && options.clientCertificateVerifier() != null )
-				{
-					ssl.setNeedClientAuth(true);
-				}
-				
-				ssl.setSSLParameters(params);
 			}
+			
+			if( protocols != null && !protocols.isEmpty() )
+			{
+				List<String> supported = new LinkedList<String>();
+				Collections.addAll(supported, ssl.getSupportedProtocols()); 
+				supported.retainAll(protocols);
+				if( !supported.isEmpty() )
+					params.setProtocols(supported.toArray(new String[supported.size()]));
+			}
+			
+			List<String> ciphers = options == null ? null : options.ciphers();
+			if( ciphers == null || ciphers.isEmpty() )
+			{
+				if( Manager.of(Config.class).contains(Network.class, "tls.default.ciphers") )
+				{
+					Data defaults = Manager.of(Config.class).get(Network.class, "tls.default.ciphers");
+					if( defaults.isList() && !defaults.isEmpty() )
+					{
+						ciphers = new ArrayList<String>(defaults.size());
+						for( Data c : defaults ) ciphers.add(c.asString());
+					}
+					else
+						ciphers = null;
+				}
+			}
+			
+			if( ciphers != null && !ciphers.isEmpty() )
+			{
+				List<String> supported = new LinkedList<String>();
+				Collections.addAll(supported, ssl.getSupportedCipherSuites());
+				supported.retainAll(ciphers);
+				if( !supported.isEmpty() )
+					params.setCipherSuites(supported.toArray(new String[supported.size()]));
+			}
+			
+			if( options != null && options.alpn() != null )
+			{
+				List<String> supported = options.alpn();
+				params.setApplicationProtocols(supported.toArray(new String[supported.size()]));
+			}
+			
+			if( !clientMode && options != null && options.clientCertificateVerifier() != null )
+			{
+				ssl.setNeedClientAuth(true);
+			}
+			
+			ssl.setSSLParameters(params);
 			
 			ssl.setUseClientMode(clientMode);
 			return ssl;
