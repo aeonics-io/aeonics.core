@@ -448,7 +448,7 @@ public class Json
 			}
 			if( i < length ) return value;
 			
-			// a long holds every integer of up to 18 digits, longer ones are tried before falling back to a double
+			// a long holds every integer of up to 18 digits, 19-digit ones are tried, longer ones are doubles
 			if( integer && digits <= 19 )
 			{
 				try { return Long.parseLong(value); }
