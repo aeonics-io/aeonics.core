@@ -527,19 +527,13 @@ public class Json
 			if( ++state.depth > MAX_DEPTH ) throw new IllegalArgumentException("Nesting deeper than " + MAX_DEPTH + " levels");
 			Data array = Data.list();
 			
-			// entry separators read since the last element: one is expected between two elements,
-			// each extra one is a missing element, a trailing one before the end is tolerated
+			// entry separators read since the last element: one is expected after each element,
+			// each other one is a missing element, so a trailing separator after an element adds nothing
 			int separators = 0;
 			while( true )
 			{
 				Mode next = whatIsNext(data, state);
 				separators += state.entries;
-				if( next == Mode.END || next == Mode.EOF )
-				{
-					for( int missing = separators - 1; missing > 0; missing-- ) array.add((Object) null);
-					state.depth--;
-					return array;
-				}
 				if( next != Mode.COMMENTBLOCK && next != Mode.COMMENTLINE )
 				{
 					for( int missing = array.size() > 0 ? separators - 1 : separators; missing > 0; missing-- ) array.add((Object) null);
@@ -548,6 +542,8 @@ public class Json
 				
 				switch(next)
 				{
+					case EOF:
+					case END:          state.depth--; return array;
 					case ARRAY:        array.add(parseArray(data, state));        break;
 					case MAP:          array.add(parseMap(data, state));          break;
 					case UNQUOTED:     array.add(rawValueFromUnquoted(parseUnQuoted(data, state)));     break;
@@ -555,7 +551,6 @@ public class Json
 					case DOUBLEQUOTED: array.add(parseDoubleQuoted(data, state)); break;
 					case COMMENTBLOCK: skipCommentBlock(data, state);             break;
 					case COMMENTLINE:  skipCommentLine(data, state);              break;
-					default: break;
 				}
 			}
 		}
