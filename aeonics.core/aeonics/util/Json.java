@@ -214,7 +214,8 @@ public class Json
 							int c = 0;
 							for( int h = 1; h <= 4 && c >= 0; h++ )
 							{
-								int digit = Character.digit(s.charAt(i+h), 16);
+								char x = s.charAt(i+h);
+								int digit = x >= '0' && x <= '9' ? x - '0' : x >= 'a' && x <= 'f' ? x - 'a' + 10 : x >= 'A' && x <= 'F' ? x - 'A' + 10 : -1;
 								c = digit < 0 ? -1 : (c << 4) | digit;
 							}
 							if( c >= 0 )
@@ -242,7 +243,7 @@ public class Json
 	 * Decodes the input json into a data structure.
 	 * <p>Valid JSON is read as RFC 8259 defines it, and malformed input is read leniently: an unparseable token is a
 	 * string, a missing object value is null, an unterminated comment or container ends at the end of the input,
-	 * and <code>=</code> and <code>;</code> act as <code>:</code> and <code>,</code>.</p>
+	 * and <code>=</code> and <code>;</code> act as <code>:</code> and <code>,</code>. A number beyond the range of a double is kept as its text.</p>
 	 * @param json the input text
 	 * @return the parsed data, empty when the input is null or blank
 	 * @throws IllegalArgumentException if the input nests deeper than {@link #MAX_DEPTH} levels, or uses a container as an object key
@@ -252,12 +253,12 @@ public class Json
 		if( json == null ) return Data.empty();
 		return Decoder.parse(json, new Decoder.State());
 	}
-
+	
 	/**
-	 * The maximum nesting of maps and lists the decoder reads, deeper input is refused
+	 * The maximum nesting of maps and lists the decoder reads; deeper input is refused
 	 */
 	public static final int MAX_DEPTH = 512;
-
+	
 	private static class Decoder
 	{
 		private static class State
@@ -306,7 +307,7 @@ public class Json
 		{
 			char b = 0;
 			state.entry = false;
-
+			
 			// eat whitespaces and separators: '=' acts as ':' and ';' acts as ','
 			// every character that ends an unquoted token must be consumed here or below,
 			// otherwise the unquoted token is empty and the input never advances
@@ -316,9 +317,9 @@ public class Json
 				if( b == ',' || b == ';' ) state.entry = true;
 				else if( b != ' ' && b != '\t' && b != '\r' && b != '\n' && b != ':' && b != '=' ) break;
 			}
-
+			
 			if( state.i >= state.length ) return Mode.EOF;
-
+			
 			switch(b)
 			{
 				case '\'': state.mark = ++state.i; return Mode.SINGLEQUOTED;
@@ -447,7 +448,8 @@ public class Json
 			}
 			if( i < length ) return value;
 			
-			if( integer )
+			// a long holds every integer of up to 18 digits, longer ones are tried before falling back to a double
+			if( integer && digits <= 19 )
 			{
 				try { return Long.parseLong(value); }
 				catch(NumberFormatException e) { /* beyond the range of a long */ }
@@ -465,7 +467,7 @@ public class Json
 			while( true )
 			{
 				Mode next = whatIsNext(data, state);
-				// a key followed by an entry separator has no value
+				// a key followed by an entry separator or the end of the container has no value
 				if( key != null && (state.entry || next == Mode.END || next == Mode.EOF) )
 				{
 					map.put(key, null);
