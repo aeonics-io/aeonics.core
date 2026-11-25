@@ -242,8 +242,9 @@ public class Json
 	/**
 	 * Decodes the input json into a data structure.
 	 * <p>Valid JSON is read as RFC 8259 defines it, and malformed input is read leniently: an unparseable token is a
-	 * string, a missing object value is null, an unterminated comment or container ends at the end of the input,
-	 * and <code>=</code> and <code>;</code> act as <code>:</code> and <code>,</code>. A number beyond the range of a double is kept as its text.</p>
+	 * string, a missing object value or array element is null, an unquoted <code>null</code> key is the empty key,
+	 * an unterminated comment or container ends at the end of the input, and <code>=</code> and <code>;</code> act
+	 * as <code>:</code> and <code>,</code>. A number beyond the range of a double is kept as its text.</p>
 	 * @param json the input text
 	 * @return the parsed data, empty when the input is null or blank
 	 * @throws IllegalArgumentException if the input nests deeper than {@link #MAX_DEPTH} levels, or uses a container as an object key
@@ -264,8 +265,8 @@ public class Json
 		private static class State
 		{
 			int mark, i, length, depth = 0;
-			/** whether the last separators read held an entry separator (<code>,</code> or <code>;</code>) */
-			boolean entry = false;
+			/** the number of entry separators (<code>,</code> or <code>;</code>) in the last separators read */
+			int entries = 0;
 		}
 			
 		private enum Mode
@@ -306,7 +307,7 @@ public class Json
 		private static Mode whatIsNext(String data, State state)
 		{
 			char b = 0;
-			state.entry = false;
+			state.entries = 0;
 			
 			// eat whitespaces and separators: '=' acts as ':' and ';' acts as ','
 			// every character that ends an unquoted token must be consumed here or below,
@@ -314,7 +315,7 @@ public class Json
 			for( ; state.i < state.length ; state.i++ )
 			{
 				b = data.charAt(state.i);
-				if( b == ',' || b == ';' ) state.entry = true;
+				if( b == ',' || b == ';' ) state.entries++;
 				else if( b != ' ' && b != '\t' && b != '\r' && b != '\n' && b != ':' && b != '=' ) break;
 			}
 			
@@ -398,7 +399,6 @@ public class Json
 				{
 					String value = data.substring(state.mark, state.i);
 					if( needUnescape ) return unescape(value);
-					else if( value.length() == 4 && value.equals("null") ) return null;
 					else return value;
 				}
 			}
@@ -410,8 +410,7 @@ public class Json
 		
 		private static Object rawValueFromUnquoted(String value)
 		{
-			if( value == null ) return null;
-			else if( value.length() == 4 && value.equals("null") ) return null;
+			if( value.length() == 4 && value.equals("null") ) return null;
 			else if( value.length() == 5 && value.equals("false") ) return false;
 			else if( value.length() == 4 && value.equals("true") ) return true;
 			else return number(value);
@@ -468,7 +467,7 @@ public class Json
 			{
 				Mode next = whatIsNext(data, state);
 				// a key followed by an entry separator or the end of the container has no value
-				if( key != null && (state.entry || next == Mode.END || next == Mode.EOF) )
+				if( key != null && (state.entries > 0 || next == Mode.END || next == Mode.EOF) )
 				{
 					map.put(key, null);
 					key = null;
@@ -489,7 +488,12 @@ public class Json
 						key = null;
 						break;
 					case UNQUOTED:
-						if( key == null ) key = parseUnQuoted(data, state);
+						if( key == null )
+						{
+							// an unquoted null key is the empty key
+							key = parseUnQuoted(data, state);
+							if( key.length() == 4 && key.equals("null") ) key = "";
+						}
 						else
 						{
 							map.put(key, rawValueFromUnquoted(parseUnQuoted(data, state)));
@@ -523,13 +527,27 @@ public class Json
 			if( ++state.depth > MAX_DEPTH ) throw new IllegalArgumentException("Nesting deeper than " + MAX_DEPTH + " levels");
 			Data array = Data.list();
 			
+			// entry separators read since the last element: one is expected between two elements,
+			// each extra one is a missing element, a trailing one before the end is tolerated
+			int separators = 0;
 			while( true )
 			{
 				Mode next = whatIsNext(data, state);
+				separators += state.entries;
+				if( next == Mode.END || next == Mode.EOF )
+				{
+					for( int missing = separators - 1; missing > 0; missing-- ) array.add((Object) null);
+					state.depth--;
+					return array;
+				}
+				if( next != Mode.COMMENTBLOCK && next != Mode.COMMENTLINE )
+				{
+					for( int missing = array.size() > 0 ? separators - 1 : separators; missing > 0; missing-- ) array.add((Object) null);
+					separators = 0;
+				}
+				
 				switch(next)
 				{
-					case EOF:
-					case END:          state.depth--; return array;
 					case ARRAY:        array.add(parseArray(data, state));        break;
 					case MAP:          array.add(parseMap(data, state));          break;
 					case UNQUOTED:     array.add(rawValueFromUnquoted(parseUnQuoted(data, state)));     break;
@@ -537,6 +555,7 @@ public class Json
 					case DOUBLEQUOTED: array.add(parseDoubleQuoted(data, state)); break;
 					case COMMENTBLOCK: skipCommentBlock(data, state);             break;
 					case COMMENTLINE:  skipCommentLine(data, state);              break;
+					default: break;
 				}
 			}
 		}
