@@ -23,13 +23,17 @@ import aeonics.util.Internal;
  * <p>By default, implementations will try to be as resilient as possible (i.e. convert a string key to an integer for a list) but it may eventually give up and
  * throw a RuntimeException.</p>
  * 
- * <p>Equality coerces: a scalar compared with a string, a boolean or a number is first coerced to that type with
- * {@link #asString()}, {@link #asBool()} or {@link #asNumber()}, numbers compare by value whatever their Java type (a
- * float or a double by its shortest decimal text, so <code>0.1f</code> equals <code>0.1</code>, and NaN equals NaN),
- * and a scalar compared with another Data is coerced to the type of the other one. A null value only equals null. Maps and
- * lists compare entry by entry, and are never equal to a scalar. For a comparison without coercion, compare the
- * coerced values or check the type first ({@link #isString()}, {@link #isNumber()}, ...). Because of the coercion, the
- * hash code is not consistent with equality: a Data is not a reliable key of a hash map or member of a hash set.</p>
+ * <p>Equality coerces, when the value can really stand for the type of the other operand: every scalar compares by its
+ * text with a string; a number, a boolean (1 or 0) or a plain decimal text compares with a number; a boolean, the
+ * numbers 1 and 0, the text true, yes, false or no in any case, or the text of 1 or 0 compares with a boolean. Any
+ * other value is not equal: <code>"abc"</code> equals no number and no boolean, <code>42</code> equals neither true nor
+ * false. This is stricter than {@link #asBool()} and {@link #asNumber()}, which always give a value. Numbers compare by
+ * value whatever their Java type (a float or a double by its shortest decimal text, so <code>0.1f</code> equals
+ * <code>0.1</code>, and NaN equals NaN), and a scalar compared with another Data is compared with the type of the other
+ * one. A null value only equals null. Maps and lists compare entry by entry, and are never equal to a scalar. For a
+ * comparison without coercion, compare the coerced values or check the type first ({@link #isString()},
+ * {@link #isNumber()}, ...). Because of the coercion, the hash code is not consistent with equality: a Data is not
+ * a reliable key of a hash map or member of a hash set.</p>
  */
 public interface Data extends Iterable<Data>
 {
@@ -504,40 +508,45 @@ public interface Data extends Iterable<Data>
 	public default boolean equals(String other) { return equals((Object) other); }
 	
 	/**
-	 * Returns true if this value coerced to a boolean equals the specified boolean as per <code>asBool() == other</code>.
-	 * A null value is never equal to a boolean, and a map or a list never equals a boolean.
+	 * Returns true if this value stands for the specified boolean: a boolean, the numbers 1 and 0, the text true, yes,
+	 * false or no in any case, or the text of 1 or 0. Any other value, a null value, a map or a list never equals a
+	 * boolean.
 	 * @param other the value to compare
 	 * @return true if this value equals the specified boolean
 	 */
 	public default boolean equals(boolean other) { return equals((Object) other); }
 	
 	/**
-	 * Returns true if this value coerced to a number has the same value as the specified number, whatever their Java
-	 * type. A null value is never equal to a number, and a map or a list never equals a number.
+	 * Returns true if this value stands for a number of the same value as the specified number, whatever their
+	 * Java type: a number, a boolean as 1 or 0, or a plain decimal text. A null value is never equal to a number,
+	 * and a map or a list never equals a number.
 	 * @param other the value to compare
 	 * @return true if this value equals the specified number
 	 */
 	public default boolean equals(long other) { return equals((Object) other); }
 	
 	/**
-	 * Returns true if this value coerced to a number has the same value as the specified number, whatever their Java
-	 * type. A null value is never equal to a number, and a map or a list never equals a number.
+	 * Returns true if this value stands for a number of the same value as the specified number, whatever their
+	 * Java type: a number, a boolean as 1 or 0, or a plain decimal text. A null value is never equal to a number,
+	 * and a map or a list never equals a number.
 	 * @param other the value to compare
 	 * @return true if this value equals the specified number
 	 */
 	public default boolean equals(double other) { return equals((Object) other); }
 	
 	/**
-	 * Returns true if this value coerced to a number has the same value as the specified number, whatever their Java
-	 * type. A null value is never equal to a number, and a map or a list never equals a number.
+	 * Returns true if this value stands for a number of the same value as the specified number, whatever their
+	 * Java type: a number, a boolean as 1 or 0, or a plain decimal text. A null value is never equal to a number,
+	 * and a map or a list never equals a number.
 	 * @param other the value to compare
 	 * @return true if this value equals the specified number
 	 */
 	public default boolean equals(float other) { return equals((Object) other); }
 	
 	/**
-	 * Returns true if this value coerced to a number has the same value as the specified number, whatever their Java
-	 * type. A null value only equals null, and a map or a list never equals a number.
+	 * Returns true if this value stands for a number of the same value as the specified number, whatever their
+	 * Java type: a number, a boolean as 1 or 0, or a plain decimal text. A null value only equals null, and a map
+	 * or a list never equals a number.
 	 * @param other the value to compare
 	 * @return true if this value equals the specified number
 	 */
@@ -602,7 +611,8 @@ public interface Data extends Iterable<Data>
 	public <T> T get();
 	
 	/**
-	 * Returns true if an object is found in this data values
+	 * Returns true if an object is found in this data values: an element equals the object as per
+	 * <code>element.equals(value)</code>, with its coercion
 	 * @param value the element to match
 	 * @return true if the value is contained in this data object
 	 */

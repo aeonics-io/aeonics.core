@@ -50,7 +50,7 @@ public class DataMap implements Data
 	public int size() { return source.size(); }
 	public Data remove(String key) { return source.remove(key); }
 	public Data remove(int index) { return this.remove("" + index); }
-	public Data remove(Data item) { source.values().remove(item); return item; }
+	public Data remove(Data item) { for( Iterator<Data> i = source.values().iterator(); i.hasNext(); ) if( i.next().equals(item) ) { i.remove(); return item; } return item; }
 	public void removeIf(Predicate<Data> check) { this.source.values().removeIf(check); }
 	
 	public Data add(Object value) { return put("", value); }

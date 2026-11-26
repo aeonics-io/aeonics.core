@@ -120,10 +120,48 @@ public class DataObject implements Data
 		if( value == null || this.source == null ) return value == this.source;
 		
 		if( value instanceof String ) return asString().equals(value);
-		if( value instanceof Boolean ) return asBool() == ((Boolean) value);
-		if( value instanceof Number ) return sameNumber(asNumber(), (Number) value);
+		if( value instanceof Boolean ) { Boolean b = booleanForm(source); return b != null && b.equals(value); }
+		if( value instanceof Number ) { Number n = numberForm(source); return n != null && sameNumber(n, (Number) value); }
 		
 		return value.equals(this.source);
+	}
+	
+	/**
+	 * Returns the number a value stands for in a comparison: a number, a boolean as 1 or 0, or a plain decimal text
+	 * @param value the value
+	 * @return the number, or null if the value does not stand for a number
+	 */
+	private static Number numberForm(Object value)
+	{
+		if( value instanceof Number ) return (Number) value;
+		if( value instanceof Boolean ) return ((Boolean) value) ? 1 : 0;
+		if( !(value instanceof String) ) return null;
+		// a plain decimal text only: no whitespace, no type suffix, no hexadecimal, no NaN or infinity
+		try { return Long.parseLong((String) value); } catch(NumberFormatException n) { /* ignore */ }
+		try { return new BigDecimal((String) value); } catch(NumberFormatException n) { /* ignore */ }
+		return null;
+	}
+	
+	/**
+	 * Returns the boolean a value stands for in a comparison: a boolean, the numbers 1 and 0, the text true, yes,
+	 * false or no in any case, or the text of 1 or 0
+	 * @param value the value
+	 * @return the boolean, or null if the value does not stand for a boolean
+	 */
+	private static Boolean booleanForm(Object value)
+	{
+		if( value instanceof Boolean ) return (Boolean) value;
+		if( value instanceof String )
+		{
+			String s = (String) value;
+			if( s.equalsIgnoreCase("true") || s.equalsIgnoreCase("yes") ) return true;
+			if( s.equalsIgnoreCase("false") || s.equalsIgnoreCase("no") ) return false;
+		}
+		Number n = numberForm(value);
+		if( n == null ) return null;
+		if( sameNumber(n, 1) ) return true;
+		if( sameNumber(n, 0) ) return false;
+		return null;
 	}
 	
 	/**

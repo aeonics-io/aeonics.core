@@ -131,7 +131,7 @@ public class DataList implements Data
 	public int size() { return source.size(); }
 	public Data remove(String key) { return this.remove(Integer.parseInt(key)); }
 	public Data remove(int index) { return source.remove(index); }
-	public Data remove(Data item) { int index = this.source.indexOf(item); if( index >= 0 ) return source.remove(index); return null; }
+	public Data remove(Data item) { for( int i = 0; i < source.size(); i++ ) if( source.get(i).equals(item) ) return source.remove(i); return null; }
 	public void removeIf(Predicate<Data> check) { this.source.removeIf(check); }
 	
 	public Data add(Object value) { if( value instanceof Data ) source.add((Data)value); else source.add(Data.of(value)); return this; }
