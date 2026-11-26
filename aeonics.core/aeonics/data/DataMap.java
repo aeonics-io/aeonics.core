@@ -134,7 +134,7 @@ public class DataMap implements Data
 	{
 		if( !(other instanceof DataMap) ) throw new IllegalArgumentException("Clone failed. Incompatible receiving data type.");
 		
-		Data copy = Data.map();
+		LinkedHashMap<String, Data> copy = new LinkedHashMap<String, Data>();
 		int[] depth = Nesting.enter();
 		try
 		{
@@ -142,8 +142,6 @@ public class DataMap implements Data
 				copy.put(entry.getKey(), entry.getValue().clone());
 		}
 		finally { depth[0]--; }
-		other.clear();
-		for( Map.Entry<String, Data> entry : copy.entrySet() )
-			other.put(entry.getKey(), entry.getValue());
+		((DataMap) other).source = copy;
 	}
 }

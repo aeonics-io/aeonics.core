@@ -198,7 +198,7 @@ public class DataList implements Data
 	{
 		if( !(other instanceof DataList) ) throw new IllegalArgumentException("Clone failed. Incompatible receiving data type.");
 		
-		Data copy = Data.list();
+		ArrayList<Data> copy = new ArrayList<Data>(source.size());
 		int[] depth = Nesting.enter();
 		try
 		{
@@ -206,8 +206,6 @@ public class DataList implements Data
 				copy.add(d.clone());
 		}
 		finally { depth[0]--; }
-		other.clear();
-		for( Data d : copy )
-			other.add(d);
+		((DataList) other).source = copy;
 	}
 }

@@ -37,7 +37,8 @@ import aeonics.util.Internal;
  * 
  * <p>Printing, copying, comparing and wrapping walk at most {@link aeonics.util.Json#MAX_DEPTH} levels of maps and
  * lists: deeper data, which is the case of a structure containing itself, is refused with an
- * {@link IllegalStateException}.</p>
+ * {@link IllegalStateException}. The levels are counted per thread across these walks, so a walk made inside another
+ * one, such as the export of a value being printed, counts from the depth already reached.</p>
  */
 public interface Data extends Iterable<Data>
 {
@@ -798,13 +799,16 @@ public interface Data extends Iterable<Data>
 	 * In case of a map or list, all contained elements are also deep cloned.
 	 * In case of a non-simple (String, int,...) value object, then the object is referenced and not duplicated.
 	 * @return a new deep copy of this data instance
+	 * @throws IllegalStateException if the data nests deeper than {@link aeonics.util.Json#MAX_DEPTH} levels or contains itself
 	 */
 	public Data clone();
 	
 	/**
-	 * Clears and deep clones this data instance into the target data object.
+	 * Replaces the content of the target data object by a deep clone of this data instance. The target may be this
+	 * instance or be contained in it, and it is left unchanged when the copy is refused.
 	 * @param other the target data object to copy to
 	 * @throws IllegalArgumentException if the destination data object is not the same type as this instance (map, list or object)
+	 * @throws IllegalStateException if the data nests deeper than {@link aeonics.util.Json#MAX_DEPTH} levels or contains itself
 	 */
 	public void cloneTo(Data other);
 	
