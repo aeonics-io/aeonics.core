@@ -279,7 +279,7 @@ public class Entity implements Exportable, Snapshotable
 	{
 		Tuple<Data, Parameter> t = parameters().get(parameter);
 		if( t == null ) return Data.empty();
-		return t.b.resolve(valueOrDefault(t), context);
+		return t.b.resolve(t.a, context);
 	}
 	
 	/**
