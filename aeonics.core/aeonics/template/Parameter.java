@@ -231,9 +231,9 @@ public class Parameter implements Documented
 		try
 		{
 			if( defaultValueSupplier == null ) return null;
-			Object value = defaultValueSupplier.get();
-			if( value instanceof String && Format.JSON.equals(format()) ) return Json.decode((String) value);
-			return Data.of(value);
+			Data value = Data.of(defaultValueSupplier.get());
+			if( value.isString() && Format.JSON.equals(format()) ) return Json.decode(value.asString());
+			return value;
 		}
 		catch(Exception e)
 		{
