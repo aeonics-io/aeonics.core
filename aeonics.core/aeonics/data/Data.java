@@ -22,6 +22,13 @@ import aeonics.util.Internal;
  * 
  * <p>By default, implementations will try to be as resilient as possible (i.e. convert a string key to an integer for a list) but it may eventually give up and
  * throw a RuntimeException.</p>
+ * 
+ * <p>Equality coerces: a scalar compared with a string, a boolean or a number is first coerced to that type with
+ * {@link #asString()}, {@link #asBool()} or {@link #asNumber()}, numbers compare by value whatever their Java type, and
+ * a scalar compared with another Data is coerced to the type of the other one. A null value only equals null. Maps and
+ * lists compare entry by entry, and are never equal to a scalar. For a comparison without coercion, compare the
+ * coerced values or check the type first ({@link #isString()}, {@link #isNumber()}, ...). Because of the coercion, the
+ * hash code is not consistent with equality: a Data is not a reliable key of a hash map or member of a hash set.</p>
  */
 public interface Data extends Iterable<Data>
 {
@@ -484,11 +491,56 @@ public interface Data extends Iterable<Data>
 	public default double asDouble(int index)  { return asNumber(index).doubleValue(); }
 	
 	// ==========================
+	// EQUALS
+	// ==========================
+	
+	/**
+	 * Returns true if this value coerced to a string equals the specified string as per <code>asString().equals(other)</code>.
+	 * A null value only equals null, and a map or a list never equals a string.
+	 * @param other the value to compare
+	 * @return true if this value equals the specified string
+	 */
+	public default boolean equals(String other) { return equals((Object) other); }
+	
+	/**
+	 * Returns true if this value coerced to a boolean equals the specified boolean as per <code>asBool() == other</code>.
+	 * A null value is never equal to a boolean, and a map or a list never equals a boolean.
+	 * @param other the value to compare
+	 * @return true if this value equals the specified boolean
+	 */
+	public default boolean equals(boolean other) { return equals((Object) other); }
+	
+	/**
+	 * Returns true if this value coerced to a number has the same value as the specified number, whatever their Java
+	 * type. A null value is never equal to a number, and a map or a list never equals a number.
+	 * @param other the value to compare
+	 * @return true if this value equals the specified number
+	 */
+	public default boolean equals(long other) { return equals((Object) other); }
+	
+	/**
+	 * Returns true if this value coerced to a number has the same value as the specified number, whatever their Java
+	 * type. A null value is never equal to a number, and a map or a list never equals a number.
+	 * @param other the value to compare
+	 * @return true if this value equals the specified number
+	 */
+	public default boolean equals(double other) { return equals((Object) other); }
+	
+	/**
+	 * Returns true if this value coerced to a number has the same value as the specified number, whatever their Java
+	 * type. A null value only equals null, and a map or a list never equals a number.
+	 * @param other the value to compare
+	 * @return true if this value equals the specified number
+	 */
+	public default boolean equals(Number other) { return equals((Object) other); }
+	
+	// ==========================
 	// EQUALS FOR MAP/LIST
 	// ==========================
 	
 	/**
-	 * Returns true if the mapped value equals the specified object as per <code>get(key).equals(other);</code>
+	 * Returns true if the mapped value equals the specified object as per <code>get(key).equals(other);</code>, with the
+	 * same coercion
 	 * @param key the key to check
 	 * @param other the value to compare
 	 * @return true if the mapped value equals the specified object
@@ -496,7 +548,8 @@ public interface Data extends Iterable<Data>
 	public default boolean equals(String key, Object other) { Data a = get(key); if( a == null ) return other == null; else return a.equals(other); }
 	
 	/**
-	 * Returns true if the specified element equals the specified object as per <code>get(index).equals(other);</code>
+	 * Returns true if the specified element equals the specified object as per <code>get(index).equals(other);</code>, with
+	 * the same coercion
 	 * @param index the element index
 	 * @param other the value to compare
 	 * @return true if the specified element equals the specified object

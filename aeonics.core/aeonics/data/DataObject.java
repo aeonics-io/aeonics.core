@@ -1,5 +1,7 @@
 package aeonics.data;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.Map;
@@ -108,16 +110,53 @@ public class DataObject implements Data
 	{
 		if( value == this ) return true;
 		if( value instanceof Data )
+		{
+			// a scalar is never equal to a map or a list
+			if( ((Data)value).isMap() || ((Data)value).isList() ) return false;
 			value = ((Data)value).get();
+		}
 		
-		if( value == this.source ) return true;
-		if( value == null || this.source == null ) return false;
+		// a null value only equals null: a missing value never matches false, 0 or ""
+		if( value == null || this.source == null ) return value == this.source;
 		
 		if( value instanceof String ) return asString().equals(value);
 		if( value instanceof Boolean ) return asBool() == ((Boolean) value);
-		if( value instanceof Number ) return asNumber().equals(value);
+		if( value instanceof Number ) return sameNumber(asNumber(), (Number) value);
 		
 		return value.equals(this.source);
+	}
+	
+	/**
+	 * Compares two numbers by value, whatever their Java type
+	 * @param a the first number
+	 * @param b the second number
+	 * @return true if both numbers have the same value
+	 */
+	private static boolean sameNumber(Number a, Number b)
+	{
+		BigDecimal x = decimal(a), y = decimal(b);
+		if( x == null || y == null ) return Double.compare(a.doubleValue(), b.doubleValue()) == 0;
+		return x.compareTo(y) == 0;
+	}
+	
+	/**
+	 * Returns the exact decimal value of a number, a float or a double by its shortest decimal text
+	 * @param n the number
+	 * @return the decimal value, or null for NaN, an infinity or a number without a decimal text
+	 */
+	private static BigDecimal decimal(Number n)
+	{
+		if( n instanceof BigDecimal ) return (BigDecimal) n;
+		if( n instanceof BigInteger ) return new BigDecimal((BigInteger) n);
+		if( n instanceof Long || n instanceof Integer || n instanceof Short || n instanceof Byte ) return BigDecimal.valueOf(n.longValue());
+		if( n instanceof Double || n instanceof Float )
+		{
+			double d = n.doubleValue();
+			if( !Double.isFinite(d) ) return null;
+			return new BigDecimal(n instanceof Float ? Float.toString(n.floatValue()) : Double.toString(d));
+		}
+		try { return new BigDecimal(n.toString()); }
+		catch(NumberFormatException e) { return null; }
 	}
 	@Override
 	public Data clone() { Data clone = new DataObject(null); cloneTo(clone); return clone; }
