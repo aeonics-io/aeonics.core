@@ -32,8 +32,8 @@ import aeonics.util.Internal;
  * <code>0.1</code>, and NaN equals NaN), and a scalar compared with another Data is compared with the type of the other
  * one. A null value only equals null. Maps and lists compare entry by entry, and are never equal to a scalar. For a
  * comparison without coercion, compare the coerced values or check the type first ({@link #isString()},
- * {@link #isNumber()}, ...). Because of the coercion, the hash code is not consistent with equality: a Data is not a reliable
- * key of a hash map or member of a hash set.</p>
+ * {@link #isNumber()}, ...). Because of the coercion, the hash code is not consistent with equality: a Data is not
+ * a reliable key of a hash map or member of a hash set.</p>
  */
 public interface Data extends Iterable<Data>
 {
@@ -518,7 +518,8 @@ public interface Data extends Iterable<Data>
 	
 	/**
 	 * Returns true if this value stands for a number of the same value as the specified number, whatever their
-	 * Java type: a number, a boolean as 1 or 0, or a plain decimal text. A null value is never equal to a number, and a map or a list never equals a number.
+	 * Java type: a number, a boolean as 1 or 0, or a plain decimal text. A null value is never equal to a number,
+	 * and a map or a list never equals a number.
 	 * @param other the value to compare
 	 * @return true if this value equals the specified number
 	 */
@@ -526,7 +527,8 @@ public interface Data extends Iterable<Data>
 	
 	/**
 	 * Returns true if this value stands for a number of the same value as the specified number, whatever their
-	 * Java type: a number, a boolean as 1 or 0, or a plain decimal text. A null value is never equal to a number, and a map or a list never equals a number.
+	 * Java type: a number, a boolean as 1 or 0, or a plain decimal text. A null value is never equal to a number,
+	 * and a map or a list never equals a number.
 	 * @param other the value to compare
 	 * @return true if this value equals the specified number
 	 */
@@ -534,7 +536,8 @@ public interface Data extends Iterable<Data>
 	
 	/**
 	 * Returns true if this value stands for a number of the same value as the specified number, whatever their
-	 * Java type: a number, a boolean as 1 or 0, or a plain decimal text. A null value is never equal to a number, and a map or a list never equals a number.
+	 * Java type: a number, a boolean as 1 or 0, or a plain decimal text. A null value is never equal to a number,
+	 * and a map or a list never equals a number.
 	 * @param other the value to compare
 	 * @return true if this value equals the specified number
 	 */
@@ -542,7 +545,8 @@ public interface Data extends Iterable<Data>
 	
 	/**
 	 * Returns true if this value stands for a number of the same value as the specified number, whatever their
-	 * Java type: a number, a boolean as 1 or 0, or a plain decimal text. A null value only equals null, and a map or a list never equals a number.
+	 * Java type: a number, a boolean as 1 or 0, or a plain decimal text. A null value only equals null, and a map
+	 * or a list never equals a number.
 	 * @param other the value to compare
 	 * @return true if this value equals the specified number
 	 */
