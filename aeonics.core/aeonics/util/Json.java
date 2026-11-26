@@ -38,7 +38,12 @@ public class Json
 	public static String encode(Data data) { return data == null ? "null" : data.toString(); }
 	
 	/**
-	 * Escapes special characters for JSON output
+	 * Escapes special characters for JSON output.
+	 * <p>The quote, the backslash and the control characters are escaped, and every other character outside printable ASCII
+	 * is written as a <code>&#92;uXXXX</code> escape, so the output is ASCII.</p>
+	 * <p>Text whose UTF-8 bytes were read one byte per character is repaired: when every character from 0x80 to 0xFF
+	 * in the text belongs to a complete and valid UTF-8 sequence, each sequence is written as the character it
+	 * encodes. Otherwise the text is binary and nothing is repaired: each character keeps its own value.</p>
 	 * @param s the text to escape
 	 * @return the escaped text
 	 */
@@ -47,130 +52,114 @@ public class Json
 		if( s == null ) return null;
 		
 		// first loop to check if there are chars to escape
-
 		int i = 0;
-	    for( ; i < s.length(); i++ )
-	    {
-	        char c = s.charAt(i);
-	        if( c < 0x20 || c > 0x7E || c == 0x5C || c == 0x22 ) break;
-	    }
-	    if( i == s.length() ) return s;
-	    
-	    // second loop if there were escape characters
-	    
-		StringBuilder e = new StringBuilder(s.length());
-		e.append(s, 0, i);
-		
-		boolean binary = false;
 		for( ; i < s.length(); i++ )
 		{
-			int cp = s.codePointAt(i);
-			if( Character.isSupplementaryCodePoint(cp) )
+			char c = s.charAt(i);
+			if( c < 0x20 || c > 0x7E || c == 0x5C || c == 0x22 ) break;
+		}
+		if( i == s.length() ) return s;
+		
+		// second loop if there were escape characters
+		boolean repair = isUtf8Bytes(s, i);
+		StringBuilder e = new StringBuilder(s.length() + 16);
+		e.append(s, 0, i);
+		
+		for( ; i < s.length(); i++ )
+		{
+			char c = s.charAt(i);
+			int length = repair ? utf8Length(s, i) : 0;
+			if( length > 0 )
 			{
-				String unicode = "0000" + Integer.toString(Character.highSurrogate(cp), 16);
-				e.append("\\u");
-				for( int u = 4; u > 0; u-- )
-					e.append(unicode.charAt(unicode.length()-u));
-				
-				unicode = "0000" + Integer.toString(Character.lowSurrogate(cp), 16);
-				e.append("\\u");
-				for( int u = 4; u > 0; u-- )
-					e.append(unicode.charAt(unicode.length()-u));
-				
-				i++; // because the codePointAt eats 2 in case of supplementary
+				int cp = c & (0xFF >> (length + 1));
+				for( int j = 1; j < length; j++ )
+					cp = (cp << 6) | (s.charAt(i+j) & 0x3F);
+				if( cp > 0xFFFF )
+				{
+					hex(e, Character.highSurrogate(cp));
+					hex(e, Character.lowSurrogate(cp));
+				}
+				else
+					hex(e, cp);
+				i += length - 1;
 				continue;
 			}
 			
-			switch(cp)
+			switch(c)
 			{
-				case '\\':
-				case '"':
-					e.append('\\');
-					e.appendCodePoint(cp);
-					break;
-				case '\b': e.append("\\b"); binary = true; break;
-				case '\f': e.append("\\f"); binary = true; break;
+				case '\\': e.append("\\\\"); break;
+				case '"': e.append("\\\""); break;
+				case '\b': e.append("\\b"); break;
+				case '\f': e.append("\\f"); break;
 				case '\n': e.append("\\n"); break;
 				case '\r': e.append("\\r"); break;
 				case '\t': e.append("\\t"); break;
 				default:
-					if( binary || cp <= 0x1F || cp == 0x7F || cp >= 0xF5 || cp == 0xC0 || cp == 0xC1 || (cp >= 0x80 && cp <= 0xBF))
-					{
-						// definately not utf8
-						String unicode = "0000" + Integer.toString(cp, 16);
-						e.append("\\u");
-						for( int u = 4; u > 0; u-- )
-							e.append(unicode.charAt(unicode.length()-u));
-						 binary = true;
-					}
-					else if( cp <= 0x7E ) // ascii
-						e.appendCodePoint(cp);
-					else
-					{
-						// maybe utf8
-						int utf8chars = 0;
-						int cp2 = 0;
-						if( (cp & 0xF8) == 0xF0 ) { utf8chars = 3; cp2 = cp & 0x07; }
-						else if( (cp & 0xF0) == 0xE0 ) { utf8chars = 2; cp2 = cp & 0x0F; }
-						else if( (cp & 0xE0) == 0xC0 ) { utf8chars = 1; cp2 = cp & 0x1F; }
-						else
-						{
-							String unicode = "0000" + Integer.toString(cp, 16);
-							e.append("\\u");
-							for( int u = 4; u > 0; u-- )
-								e.append(unicode.charAt(unicode.length()-u));
-							binary = true;
-							break;
-						}
-						
-						if( i + utf8chars >= s.length() )
-						{
-							String unicode = "0000" + Integer.toString(cp, 16);
-							e.append("\\u");
-							for( int u = 4; u > 0; u-- )
-								e.append(unicode.charAt(unicode.length()-u));
-						}
-						else
-						{
-							boolean isValid = true;
-							for( int j = 1; j <= utf8chars && j+i < s.length(); j++ )
-							{
-								cp = s.codePointAt(i+j);
-								if( cp < 0x80 || cp > 0xBF ) isValid = false; /* expected low surrogate but not found */
-								cp2 <<= 6;
-								cp2 |= cp & 0x3F;
-							}
-							
-							if( !isValid ) cp2 = s.codePointAt(i);
-							else i += utf8chars;
-							
-							if( cp2 > 0xFFFF ) // must split on 2 unicode chars
-							{
-								cp2 -= 0x10000;
-								
-								String unicode = "0000" + Integer.toString(0xD800 | ((cp2 >> 10) & 0x3FF), 16);
-								e.append("\\u");
-								for( int u = 4; u > 0; u-- )
-									e.append(unicode.charAt(unicode.length()-u));
-								
-								unicode = "0000" + Integer.toString(0xDC00 | (cp2 & 0x3FF), 16);
-								e.append("\\u");
-								for( int u = 4; u > 0; u-- )
-									e.append(unicode.charAt(unicode.length()-u));
-							}
-							else
-							{
-								String unicode = "0000" + Integer.toString(cp2, 16);
-								e.append("\\u");
-								for( int u = 4; u > 0; u-- )
-									e.append(unicode.charAt(unicode.length()-u));
-							}
-						}
-					}
+					if( c < 0x20 || c > 0x7E ) hex(e, c);
+					else e.append(c);
 			}
 		}
 		
 		return e.toString();
+	}
+	
+	/**
+	 * Appends the <code>&#92;uXXXX</code> escape of a UTF-16 code unit
+	 * @param e the output
+	 * @param c the code unit
+	 */
+	private static void hex(StringBuilder e, int c)
+	{
+		e.append("\\u");
+		for( int shift = 12; shift >= 0; shift -= 4 )
+			e.append(Character.forDigit((c >> shift) & 0xF, 16));
+	}
+	
+	/**
+	 * Returns whether every character from 0x80 to 0xFF in the text belongs to a complete and valid UTF-8 sequence
+	 * @param s the text
+	 * @param from the index to start from, the characters before it are ASCII
+	 * @return true if the text holds UTF-8 bytes read one byte per character
+	 */
+	private static boolean isUtf8Bytes(String s, int from)
+	{
+		for( int i = from; i < s.length(); i++ )
+		{
+			char c = s.charAt(i);
+			if( c < 0x80 || c > 0xFF ) continue;
+			int length = utf8Length(s, i);
+			if( length == 0 ) return false;
+			i += length - 1;
+		}
+		return true;
+	}
+	
+	/**
+	 * Returns the length of the complete and valid UTF-8 sequence starting at the index: no overlong form, no
+	 * surrogate, nothing beyond U+10FFFF
+	 * @param s the text
+	 * @param i the index of the lead character
+	 * @return the number of characters of the sequence, 0 if there is no valid multi-byte sequence at the index
+	 */
+	private static int utf8Length(String s, int i)
+	{
+		char c = s.charAt(i);
+		int length;
+		char min = 0x80, max = 0xBF;
+		if( c >= 0xC2 && c <= 0xDF ) length = 2;
+		else if( c >= 0xE0 && c <= 0xEF ) { length = 3; if( c == 0xE0 ) min = 0xA0; else if( c == 0xED ) max = 0x9F; }
+		else if( c >= 0xF0 && c <= 0xF4 ) { length = 4; if( c == 0xF0 ) min = 0x90; else if( c == 0xF4 ) max = 0x8F; }
+		else return 0;
+		
+		if( i + length > s.length() ) return 0;
+		for( int j = 1; j < length; j++ )
+		{
+			char n = s.charAt(i+j);
+			if( n < min || n > max ) return 0;
+			min = 0x80;
+			max = 0xBF;
+		}
+		return length;
 	}
 
 	/**
