@@ -19,6 +19,7 @@ import aeonics.util.Exportable;
 import aeonics.util.Functions.Predicate;
 import aeonics.util.Functions.Supplier;
 import aeonics.util.Internal;
+import aeonics.util.Json;
 import aeonics.util.StringUtils;
 
 /**
@@ -221,7 +222,8 @@ public class Parameter implements Documented
 	private Supplier<Object> defaultValueSupplier = null;
 	
 	/**
-	 * Returns the default value of this parameter
+	 * Returns the default value of this parameter. The default value of a JSON parameter given as text is the JSON
+	 * text it holds, and it is decoded.
 	 * @return the default value of this parameter, or null if no default value
 	 */
 	public Data defaultValue()
@@ -229,7 +231,9 @@ public class Parameter implements Documented
 		try
 		{
 			if( defaultValueSupplier == null ) return null;
-			return Data.of(defaultValueSupplier.get());
+			Data value = Data.of(defaultValueSupplier.get());
+			if( value.isString() && Format.JSON.equals(format()) ) return Json.decode(value.asString());
+			return value;
 		}
 		catch(Exception e)
 		{
@@ -269,11 +273,15 @@ public class Parameter implements Documented
 	private static Pattern languagePattern = Pattern.compile("([a-z]{2}):(.+)", Pattern.DOTALL);
 	
 	/**
-	 * Computes the final value of this parameter considering the binding context if applicable.
+	 * Computes the final value of this parameter: the default value when no value is given, then the constructs of a
+	 * bindable parameter substituted against the context.
+	 * <p>The value is taken as given: a JSON parameter is decoded once, where its value enters the platform (the
+	 * template, the configuration, the endpoint request), so a substituted value is always a text inside the
+	 * structure, never a part of it.</p>
 	 * @param value the parameter value
 	 * @param context the current context
 	 * @return the final parameter value, a copy when it is bound
-	 * @throws IllegalStateException if a bound value nests deeper than {@link aeonics.util.Json#MAX_DEPTH} levels or contains itself
+	 * @throws IllegalStateException if a bound value nests deeper than {@link Json#MAX_DEPTH} levels or contains itself
 	 * @see #bindable(boolean)
 	 * @hidden
 	 */

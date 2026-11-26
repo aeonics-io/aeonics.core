@@ -176,14 +176,14 @@ public class Main extends Plugin
 			.description("This parameter is a JSON list of default TLS ciphers that should be used to secure network communications. Refer to standard JSSE Cipher Suite Names.")
 			.format(Parameter.Format.JSON)
 			.rule(Parameter.Rule.JSON_LIST)
-			.defaultValue("[TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_DHE_RSA_WITH_AES_256_GCM_SHA384,TLS_DHE_RSA_WITH_AES_128_GCM_SHA256,TLS_AES_256_GCM_SHA384,TLS_AES_128_GCM_SHA256,TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384,TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256]")
+			.defaultValue("[\"TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384\",\"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256\",\"TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384\",\"TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256\",\"TLS_DHE_RSA_WITH_AES_256_GCM_SHA384\",\"TLS_DHE_RSA_WITH_AES_128_GCM_SHA256\",\"TLS_AES_256_GCM_SHA384\",\"TLS_AES_128_GCM_SHA256\",\"TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA384\",\"TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256\"]")
 			);
 		c.declare(Network.class, new Parameter("tls.default.protocols")
 			.summary("Default TLS Protocols")
 			.description("This parameter is a JSON list of default TLS protocols that should be used to secure network communications. Refer to standard SSLContext Algorithms.")
 			.format(Parameter.Format.JSON)
 			.rule(Parameter.Rule.JSON_LIST)
-			.defaultValue("[TLSv1.3,TLSv1.2]")
+			.defaultValue("[\"TLSv1.3\", \"TLSv1.2\"]")
 			);
 	}
 }
