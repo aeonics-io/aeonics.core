@@ -21,7 +21,6 @@ import aeonics.util.Callback;
 import aeonics.util.CheckCaller;
 import aeonics.util.Exportable;
 import aeonics.util.Internal;
-import aeonics.util.Json;
 import aeonics.util.Snapshotable;
 import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Tuple;
@@ -280,12 +279,7 @@ public class Entity implements Exportable, Snapshotable
 	{
 		Tuple<Data, Parameter> t = parameters().get(parameter);
 		if( t == null ) return Data.empty();
-		Data value = valueOrDefault(t);
-		if( value == null ) return Data.empty();
-		if( t.b.format().equals(Parameter.Format.JSON) && value.isString() )
-			value = Json.decode(value.asString());
-		if( !t.b.bindable() ) return value;
-		return t.b.resolve(value, context);
+		return t.b.resolve(valueOrDefault(t), context);
 	}
 	
 	/**

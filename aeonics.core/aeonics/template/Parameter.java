@@ -19,6 +19,7 @@ import aeonics.util.Exportable;
 import aeonics.util.Functions.Predicate;
 import aeonics.util.Functions.Supplier;
 import aeonics.util.Internal;
+import aeonics.util.Json;
 import aeonics.util.StringUtils;
 
 /**
@@ -269,11 +270,15 @@ public class Parameter implements Documented
 	private static Pattern languagePattern = Pattern.compile("([a-z]{2}):(.+)", Pattern.DOTALL);
 	
 	/**
-	 * Computes the final value of this parameter considering the binding context if applicable.
+	 * Computes the final value of this parameter: the default value when there is none, a JSON parameter given as
+	 * text is decoded, then the constructs of a bindable parameter are substituted against the context. Decoding
+	 * comes first, so a substituted value is always a text inside the structure, never a part of it.
 	 * @param value the parameter value
 	 * @param context the current context
 	 * @return the final parameter value, a copy when it is bound
-	 * @throws IllegalStateException if a bound value nests deeper than {@link aeonics.util.Json#MAX_DEPTH} levels or contains itself
+	 * @throws IllegalArgumentException if a JSON parameter given as text nests deeper than {@link Json#MAX_DEPTH}
+	 * levels or uses a container as an object key
+	 * @throws IllegalStateException if a bound value nests deeper than {@link Json#MAX_DEPTH} levels or contains itself
 	 * @see #bindable(boolean)
 	 * @hidden
 	 */
@@ -286,6 +291,7 @@ public class Parameter implements Documented
 			if( v == null ) return Data.empty();
 			else value = v;
 		}
+		if( Format.JSON.equals(format()) && value.isString() ) value = Json.decode(value.asString());
 		if( value.isNull() || !bindable() ) return value;
 		
 		// the copy is bounded and holds no cycle: the binding walks it and substitutes in place
