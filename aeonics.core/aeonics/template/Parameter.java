@@ -272,7 +272,8 @@ public class Parameter implements Documented
 	 * Computes the final value of this parameter considering the binding context if applicable.
 	 * @param value the parameter value
 	 * @param context the current context
-	 * @return the final parameter value
+	 * @return the final parameter value, a copy when it is bound
+	 * @throws IllegalStateException if a bound value nests deeper than {@link aeonics.util.Json#MAX_DEPTH} levels or contains itself
 	 * @see #bindable(boolean)
 	 * @hidden
 	 */
@@ -287,30 +288,29 @@ public class Parameter implements Documented
 		}
 		if( value.isNull() || !bindable() ) return value;
 		
-		return bind(value, context);
+		// the copy is bounded and holds no cycle: the binding walks it and substitutes in place
+		return bind(value.clone(), context);
 	}
 	
 	/**
-	 * Substitutes the constructs of a text, or of each text held by a map or a list
-	 * @param value the value
+	 * Substitutes the constructs of a text, or of each text held by a map or a list, in place
+	 * @param value the value, a copy that may be changed
 	 * @param context the context, may be null
-	 * @return the value with its constructs substituted, a copy for a map or a list
+	 * @return the value with its constructs substituted
 	 */
 	private static Data bind(Data value, Data context)
 	{
 		if( value.isMap() )
 		{
-			Data copy = Data.map();
 			for( Map.Entry<String, Data> entry : value.entrySet() )
-				copy.put(entry.getKey(), bind(entry.getValue(), context));
-			return copy;
+				entry.setValue(bind(entry.getValue(), context));
+			return value;
 		}
 		if( value.isList() )
 		{
-			Data copy = Data.list();
-			for( Data item : value )
-				copy.add(bind(item, context));
-			return copy;
+			for( int i = 0; i < value.size(); i++ )
+				value.set(i, bind(value.get(i), context));
+			return value;
 		}
 		if( !value.isString() ) return value;
 		
