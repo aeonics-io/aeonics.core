@@ -39,11 +39,11 @@ public class Json
 	
 	/**
 	 * Escapes special characters for JSON output.
-	 * <p>The quote, the backslash and the control characters are escaped, and every character outside printable ASCII
+	 * <p>The quote, the backslash and the control characters are escaped, and every other character outside printable ASCII
 	 * is written as a <code>&#92;uXXXX</code> escape, so the output is ASCII.</p>
 	 * <p>Text whose UTF-8 bytes were read one byte per character is repaired: when every character from 0x80 to 0xFF
 	 * in the text belongs to a complete and valid UTF-8 sequence, each sequence is written as the character it
-	 * encodes. Otherwise the text is binary and every character is written as itself.</p>
+	 * encodes. Otherwise the text is binary and nothing is repaired: each character keeps its own value.</p>
 	 * @param s the text to escape
 	 * @return the escaped text
 	 */
