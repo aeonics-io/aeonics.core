@@ -135,12 +135,13 @@ public class DataObject implements Data
 	private static boolean sameNumber(Number a, Number b)
 	{
 		BigDecimal x = decimal(a), y = decimal(b);
-		if( x == null || y == null ) return Double.compare(a.doubleValue(), b.doubleValue()) == 0;
+		// NaN and the infinities only equal themselves
+		if( x == null || y == null ) return x == null && y == null && Double.compare(a.doubleValue(), b.doubleValue()) == 0;
 		return x.compareTo(y) == 0;
 	}
 	
 	/**
-	 * Returns the exact decimal value of a number, a float or a double by its shortest decimal text
+	 * Returns the decimal value of a number; a float or a double by its shortest decimal text
 	 * @param n the number
 	 * @return the decimal value, or null for NaN, an infinity or a number without a decimal text
 	 */

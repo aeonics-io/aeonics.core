@@ -24,8 +24,9 @@ import aeonics.util.Internal;
  * throw a RuntimeException.</p>
  * 
  * <p>Equality coerces: a scalar compared with a string, a boolean or a number is first coerced to that type with
- * {@link #asString()}, {@link #asBool()} or {@link #asNumber()}, numbers compare by value whatever their Java type, and
- * a scalar compared with another Data is coerced to the type of the other one. A null value only equals null. Maps and
+ * {@link #asString()}, {@link #asBool()} or {@link #asNumber()}, numbers compare by value whatever their Java type (a
+ * float or a double by its shortest decimal text, so <code>0.1f</code> equals <code>0.1</code>, and NaN equals NaN),
+ * and a scalar compared with another Data is coerced to the type of the other one. A null value only equals null. Maps and
  * lists compare entry by entry, and are never equal to a scalar. For a comparison without coercion, compare the
  * coerced values or check the type first ({@link #isString()}, {@link #isNumber()}, ...). Because of the coercion, the
  * hash code is not consistent with equality: a Data is not a reliable key of a hash map or member of a hash set.</p>
@@ -525,6 +526,14 @@ public interface Data extends Iterable<Data>
 	 * @return true if this value equals the specified number
 	 */
 	public default boolean equals(double other) { return equals((Object) other); }
+	
+	/**
+	 * Returns true if this value coerced to a number has the same value as the specified number, whatever their Java
+	 * type. A null value is never equal to a number, and a map or a list never equals a number.
+	 * @param other the value to compare
+	 * @return true if this value equals the specified number
+	 */
+	public default boolean equals(float other) { return equals((Object) other); }
 	
 	/**
 	 * Returns true if this value coerced to a number has the same value as the specified number, whatever their Java
