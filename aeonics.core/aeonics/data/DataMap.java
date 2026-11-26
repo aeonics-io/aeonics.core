@@ -80,20 +80,25 @@ public class DataMap implements Data
 	public String toString() { StringBuilder buffer = new StringBuilder(); toString(buffer); return buffer.toString(); }
 	public void toString(StringBuilder buffer)
 	{
-		buffer.append("{");
-		boolean first = true;
-		for( Map.Entry<String, Data> entry : source.entrySet() )
+		int[] depth = Nesting.enter();
+		try
 		{
-			if( !first ) buffer.append(", ");
-			first = false;
-			
-			buffer.append("\"");
-			if( entry.getKey() != null ) buffer.append(Json.escape(entry.getKey()));
-			buffer.append("\": ");
-			if( entry.getValue() == null ) buffer.append("null");
-			else entry.getValue().toString(buffer);
+			buffer.append("{");
+			boolean first = true;
+			for( Map.Entry<String, Data> entry : source.entrySet() )
+			{
+				if( !first ) buffer.append(", ");
+				first = false;
+				
+				buffer.append("\"");
+				if( entry.getKey() != null ) buffer.append(Json.escape(entry.getKey()));
+				buffer.append("\": ");
+				if( entry.getValue() == null ) buffer.append("null");
+				else entry.getValue().toString(buffer);
+			}
+			buffer.append("}");
 		}
-		buffer.append("}");
+		finally { depth[0]--; }
 	}
 	@Override
 	public boolean equals(Object value)
@@ -111,12 +116,17 @@ public class DataMap implements Data
 		Map<?, ?> v = ((Map<?,?>)value);
 		
 		if( this.source.size() != v.size() ) return false;
-		for( Map.Entry<String, Data> entry : this.source.entrySet() )
+		int[] depth = Nesting.enter();
+		try
 		{
-			if( !v.containsKey(entry.getKey()) ) return false;
-			if( !entry.getValue().equals(v.get(entry.getKey())) ) return false;
+			for( Map.Entry<String, Data> entry : this.source.entrySet() )
+			{
+				if( !v.containsKey(entry.getKey()) ) return false;
+				if( !entry.getValue().equals(v.get(entry.getKey())) ) return false;
+			}
+			return true;
 		}
-		return true;
+		finally { depth[0]--; }
 	}
 	@Override
 	public Data clone() { Data clone = new DataMap(null); cloneTo(clone); return clone; }
@@ -124,8 +134,14 @@ public class DataMap implements Data
 	{
 		if( !(other instanceof DataMap) ) throw new IllegalArgumentException("Clone failed. Incompatible receiving data type.");
 		
-		other.clear();
-		for( Map.Entry<String, Data> entry : this.entrySet() )
-			other.put(entry.getKey(), entry.getValue().clone());
+		LinkedHashMap<String, Data> copy = new LinkedHashMap<String, Data>();
+		int[] depth = Nesting.enter();
+		try
+		{
+			for( Map.Entry<String, Data> entry : this.entrySet() )
+				copy.put(entry.getKey(), entry.getValue().clone());
+		}
+		finally { depth[0]--; }
+		((DataMap) other).source = copy;
 	}
 }

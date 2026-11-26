@@ -148,17 +148,22 @@ public class DataList implements Data
 	public String toString() { StringBuilder buffer = new StringBuilder(); toString(buffer); return buffer.toString(); }
 	public void toString(StringBuilder buffer)
 	{
-		buffer.append("[");
-		boolean first = true;
-		for( Data item : source )
+		int[] depth = Nesting.enter();
+		try
 		{
-			if( !first ) buffer.append(", ");
-			first = false;
-			
-			if( item == null ) buffer.append("null");
-			else item.toString(buffer);
+			buffer.append("[");
+			boolean first = true;
+			for( Data item : source )
+			{
+				if( !first ) buffer.append(", ");
+				first = false;
+				
+				if( item == null ) buffer.append("null");
+				else item.toString(buffer);
+			}
+			buffer.append("]");
 		}
-		buffer.append("]");
+		finally { depth[0]--; }
 	}
 	@Override
 	public boolean equals(Object value)
@@ -177,10 +182,15 @@ public class DataList implements Data
 
 		Iterator<?> a = ((Iterable<?>)value).iterator();
 		Iterator<Data> b = iterator();
-		while (a.hasNext() && b.hasNext())
-			if( !b.next().equals(a.next()) ) return false;
-		if( a.hasNext() || b.hasNext() ) return false;
-		return true;
+		int[] depth = Nesting.enter();
+		try
+		{
+			while (a.hasNext() && b.hasNext())
+				if( !b.next().equals(a.next()) ) return false;
+			if( a.hasNext() || b.hasNext() ) return false;
+			return true;
+		}
+		finally { depth[0]--; }
 	}
 	@Override
 	public Data clone() { Data clone = new DataList((Collection<?>) null); cloneTo(clone); return clone; }
@@ -188,8 +198,14 @@ public class DataList implements Data
 	{
 		if( !(other instanceof DataList) ) throw new IllegalArgumentException("Clone failed. Incompatible receiving data type.");
 		
-		other.clear();
-		for( Data d : this )
-			other.add(d.clone());
+		ArrayList<Data> copy = new ArrayList<Data>(source.size());
+		int[] depth = Nesting.enter();
+		try
+		{
+			for( Data d : this )
+				copy.add(d.clone());
+		}
+		finally { depth[0]--; }
+		((DataList) other).source = copy;
 	}
 }

@@ -34,6 +34,11 @@ import aeonics.util.Internal;
  * comparison without coercion, compare the coerced values or check the type first ({@link #isString()},
  * {@link #isNumber()}, ...). Because of the coercion, the hash code is not consistent with equality: a Data is not
  * a reliable key of a hash map or member of a hash set.</p>
+ * 
+ * <p>Printing, copying, comparing and wrapping walk at most {@link aeonics.util.Json#MAX_DEPTH} levels of maps and
+ * lists: deeper data, which is the case of a structure containing itself, is refused with an
+ * {@link IllegalStateException}. The levels are counted per thread across these walks, so a walk made inside another
+ * one, such as the export of a value being printed, counts from the depth already reached.</p>
  */
 public interface Data extends Iterable<Data>
 {
@@ -49,6 +54,8 @@ public interface Data extends Iterable<Data>
 	 * gives the bytes back unchanged.</p>
 	 * @param item the object to wrap
 	 * @return a data representation
+	 * @throws IllegalStateException if a Java container nests deeper than {@link aeonics.util.Json#MAX_DEPTH} levels or
+	 * contains itself
 	 */
 	public static Data of(Object item)
 	{
@@ -62,6 +69,24 @@ public interface Data extends Iterable<Data>
 			return new DataObject(new String((byte[])item, StandardCharsets.ISO_8859_1));
 		if( item instanceof char[] )
 			return new DataObject(new String((char[])item));
+		
+		if( !(item instanceof Map || item instanceof Iterable || item instanceof Iterator || item instanceof Enumeration
+			|| (item != null && item.getClass().isArray())) )
+			return new DataObject(item);
+		
+		// the containers convert their content recursively: a Java container holding itself is refused
+		int[] depth = Nesting.enter();
+		try { return ofContainer(item); }
+		finally { depth[0]--; }
+	}
+	
+	/**
+	 * Wraps a Java container or an array
+	 * @param item the container to wrap
+	 * @return the wrapped object
+	 */
+	private static Data ofContainer(Object item)
+	{
 		if( item instanceof Map )
 			return new DataMap((Map<?,?>)item);
 		if( item instanceof Collection )
@@ -774,13 +799,16 @@ public interface Data extends Iterable<Data>
 	 * In case of a map or list, all contained elements are also deep cloned.
 	 * In case of a non-simple (String, int,...) value object, then the object is referenced and not duplicated.
 	 * @return a new deep copy of this data instance
+	 * @throws IllegalStateException if the data nests deeper than {@link aeonics.util.Json#MAX_DEPTH} levels or contains itself
 	 */
 	public Data clone();
 	
 	/**
-	 * Clears and deep clones this data instance into the target data object.
+	 * Replaces the content of the target data object by a deep clone of this data instance. The target may be this
+	 * instance or be contained in it, and it is left unchanged when the copy is refused.
 	 * @param other the target data object to copy to
 	 * @throws IllegalArgumentException if the destination data object is not the same type as this instance (map, list or object)
+	 * @throws IllegalStateException if the data nests deeper than {@link aeonics.util.Json#MAX_DEPTH} levels or contains itself
 	 */
 	public void cloneTo(Data other);
 	
