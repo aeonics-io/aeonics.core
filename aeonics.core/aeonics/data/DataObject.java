@@ -127,8 +127,7 @@ public class DataObject implements Data
 	}
 	
 	/**
-	 * Returns the number a value stands for in a comparison: a number, a boolean as 1 or 0, or a text that parses as
-	 * a number
+	 * Returns the number a value stands for in a comparison: a number, a boolean as 1 or 0, or a plain decimal text
 	 * @param value the value
 	 * @return the number, or null if the value does not stand for a number
 	 */
@@ -137,14 +136,15 @@ public class DataObject implements Data
 		if( value instanceof Number ) return (Number) value;
 		if( value instanceof Boolean ) return ((Boolean) value) ? 1 : 0;
 		if( !(value instanceof String) ) return null;
+		// a plain decimal text only: no whitespace, no type suffix, no hexadecimal, no NaN or infinity
 		try { return Long.parseLong((String) value); } catch(NumberFormatException n) { /* ignore */ }
-		try { return Double.parseDouble((String) value); } catch(NumberFormatException n) { /* ignore */ }
+		try { return new BigDecimal((String) value); } catch(NumberFormatException n) { /* ignore */ }
 		return null;
 	}
 	
 	/**
-	 * Returns the boolean a value stands for in a comparison: a boolean, the numbers 1 and 0, or the text true, yes,
-	 * false or no in any case, or a text of the number 1 or 0
+	 * Returns the boolean a value stands for in a comparison: a boolean, the numbers 1 and 0, the text true, yes,
+	 * false or no in any case, or the text of 1 or 0
 	 * @param value the value
 	 * @return the boolean, or null if the value does not stand for a boolean
 	 */
