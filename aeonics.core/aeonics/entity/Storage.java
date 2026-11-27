@@ -1158,7 +1158,8 @@ public abstract class Storage extends Item<Storage.Type>
 			/**
 			 * Drops every table of the database, then resets the cached schema, whether or not every drop succeeded,
 			 * so that the next use reads the tables that are left.
-			 * @throws RuntimeException if a table cannot be dropped, the first failure as its cause
+			 * @throws RuntimeException if the schema cannot be read or a table cannot be dropped, the first failure as
+			 * its cause
 			 */
 			public void clear()
 			{
