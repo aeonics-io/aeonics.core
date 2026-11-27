@@ -8,7 +8,6 @@ import aeonics.manager.Security;
 import aeonics.template.Item;
 import aeonics.template.Parameter;
 import aeonics.template.Template;
-import aeonics.util.Json;
 import aeonics.util.StringUtils;
 import aeonics.util.Snapshotable.SnapshotMode;
 
@@ -59,9 +58,7 @@ public class Role extends Item<Role.Type>
 				.description("Additional attributes common to all users with this role.")
 				.rule(Parameter.Rule.JSON_MAP)
 				.format(Parameter.Format.JSON)
-				.optional(true)
-				.defaultValue(() -> Data.map())
-				.validator((v) -> v != null && (v.isMap() || Json.decode(v.asString()).isMap())))
+				.optional(true))
 			;
 	}
 }

@@ -13,7 +13,6 @@ import aeonics.template.Item;
 import aeonics.template.Parameter;
 import aeonics.template.Relationship;
 import aeonics.template.Template;
-import aeonics.util.Json;
 import aeonics.util.StringUtils;
 import aeonics.util.Snapshotable.SnapshotMode;
 import aeonics.util.Tuples.Tuple;
@@ -263,9 +262,7 @@ public class User extends Item<User.Type>
 				.description("Additional user attributes in the form of a data map.")
 				.rule(Parameter.Rule.JSON_MAP)
 				.format(Parameter.Format.JSON)
-				.optional(true)
-				.defaultValue(() -> Data.map())
-				.validator((v) -> v != null && (v.isMap() || Json.decode(v.asString()).isMap())))
+				.optional(true))
 			.add(new Relationship("roles")
 				.category(Role.class)
 				.summary("Roles")

@@ -163,13 +163,15 @@ public class Parameter implements Documented
 	
 	/**
 	 * Validates the provided value against the {@link #validator()} of this parameter.
-	 * A missing value is checked as the {@link #defaultValue()}, an explicit value, empty included, is checked as given.
+	 * A missing value is checked as the declared default value, so a required parameter without one must be given; an
+	 * explicit value, empty included, is checked as given. A JSON parameter with the {@link Rule#JSON_MAP} or
+	 * {@link Rule#JSON_LIST} rule holds a map or a list: a value of any other type is refused, whatever its text.
 	 * @param value the value to validate
 	 * @return true if the value is valid for this parameter, false otherwise
 	 */
 	public boolean validate(Data value)
 	{
-		if( value == null || value.isNull() ) value = defaultValue();
+		if( value == null || value.isNull() ) value = declaredDefault();
 		if( value == null ) value = Data.empty();
 		
 		Predicate<Data> v = validator();
@@ -192,6 +194,8 @@ public class Parameter implements Documented
 	{
 		String s = value.asString();
 		if( s.length() == 0 && optional() ) return true;
+		Data shape = emptyContainer();
+		if( shape != null && (shape.isMap() ? !value.isMap() : !value.isList()) ) return false;
 		if( s.length() < min() || s.length() > max() ) return false;
 		if( values().size() > 0 && !values().contains(s) ) return false;
 		if( rule() != null && !rule().test(s) ) return false;
@@ -201,7 +205,8 @@ public class Parameter implements Documented
 	/**
 	 * Returns the validator for this parameter.
 	 * <p>The default validator is checking the <code>toString()</code> representation with
-	 * regard to the {@link #optional()}, {@link #min()}, {@link #max()}, {@link #values()} and {@link #rule()}.</p>
+	 * regard to the {@link #optional()}, {@link #min()}, {@link #max()}, {@link #values()} and {@link #rule()}, and the
+	 * type of the value of a JSON parameter that holds a map or a list ({@link Rule#JSON_MAP}, {@link Rule#JSON_LIST}).</p>
 	 * <p>If you need a custom validation, then you should set one using {@link #validator(Predicate)}.</p> 
 	 * @return the validator for this parameter
 	 */
@@ -223,15 +228,29 @@ public class Parameter implements Documented
 	
 	/**
 	 * Returns the default value of this parameter. The default value of a JSON parameter given as text is the JSON
-	 * text it holds, and it is decoded.
-	 * @return the default value of this parameter, or null if no default value
+	 * text it holds, and it is decoded. A JSON parameter that holds a map or a list ({@link Rule#JSON_MAP},
+	 * {@link Rule#JSON_LIST}) without a default value, or with a null one, reads as an empty map or list; it is still
+	 * required unless optional.
+	 * @return the default value of this parameter, a new empty map or list for such a JSON parameter without one, or
+	 * null if no default value
 	 */
 	public Data defaultValue()
+	{
+		Data value = declaredDefault();
+		return value == null ? emptyContainer() : value;
+	}
+	
+	/**
+	 * Returns the default value declared for this parameter, decoded
+	 * @return the declared default value, or null if none is declared or it is null
+	 */
+	private Data declaredDefault()
 	{
 		try
 		{
 			if( defaultValueSupplier == null ) return null;
-			return decode(Data.of(defaultValueSupplier.get()));
+			Data value = decode(Data.of(defaultValueSupplier.get()));
+			return value == null || value.isNull() ? null : value;
 		}
 		catch(Exception e)
 		{
@@ -241,7 +260,9 @@ public class Parameter implements Documented
 	}
 	/**
 	 * Returns a value as this parameter holds it: the text of a JSON parameter is decoded, any other value is kept as
-	 * is. A value is decoded once, where it enters the platform, and validated after.
+	 * is. The text is trimmed first. An empty text is kept, to be checked as given, except on an optional parameter
+	 * that holds a map or a list ({@link Rule#JSON_MAP}, {@link Rule#JSON_LIST}), where it is the empty one, as a JSON
+	 * null is on any such parameter. A value is decoded once, where it enters the platform, and validated after.
 	 * @param value the value given
 	 * @return the value to validate and hold
 	 * @throws IllegalArgumentException if the text of a JSON parameter nests deeper than {@link Json#MAX_DEPTH}
@@ -249,8 +270,27 @@ public class Parameter implements Documented
 	 */
 	public Data decode(Data value)
 	{
-		if( value != null && value.isString() && Format.JSON.equals(format()) ) return Json.decode(value.asString());
-		return value;
+		if( value == null || !value.isString() || !Format.JSON.equals(format()) ) return value;
+		String text = value.asString().strip();
+		Data shape = emptyContainer();
+		// an empty text is the empty container of an optional map or list, otherwise it is kept and checked as given
+		if( text.isEmpty() ) return shape != null && optional() ? shape : Data.of(text);
+		Data decoded = Json.decode(text);
+		// a JSON null on a map or a list is the empty one
+		if( decoded.isNull() && shape != null ) return shape;
+		return decoded;
+	}
+	
+	/**
+	 * Returns a new empty map or list for a JSON parameter that holds one
+	 * @return an empty map for the {@link Rule#JSON_MAP} rule, an empty list for {@link Rule#JSON_LIST}, null otherwise
+	 */
+	private Data emptyContainer()
+	{
+		if( !Format.JSON.equals(format()) ) return null;
+		if( rule() == Rule.JSON_MAP ) return Data.map();
+		if( rule() == Rule.JSON_LIST ) return Data.list();
+		return null;
 	}
 	
 	/**
@@ -638,14 +678,16 @@ public class Parameter implements Documented
 		public static final Predicate<String> URL = StringUtils::isUrlSimple;
 		
 		/**
-		 * Rule for JSON Object
-		 * Note that this is a simple trivial check, it does not mean that the value is a valid JSON Object.
+		 * Rule for JSON Object.
+		 * On a text, a simple check that it is enclosed in braces. On a JSON parameter, this rule itself (not a
+		 * predicate composed with it) also means the parameter holds a map, and reads as an empty map without a value.
 		 */
 		public static final Predicate<String> JSON_MAP = (String value) -> value != null && value.startsWith("{") && value.endsWith("}");
 		
 		/**
-		 * Rule for JSON Array
-		 * Note that this is a simple trivial check, it does not mean that the value is a valid JSON Array.
+		 * Rule for JSON Array.
+		 * On a text, a simple check that it is enclosed in brackets. On a JSON parameter, this rule itself (not a
+		 * predicate composed with it) also means the parameter holds a list, and reads as an empty list without a value.
 		 */
 		public static final Predicate<String> JSON_LIST = (String value) -> value != null && value.startsWith("[") && value.endsWith("]");
 	}
