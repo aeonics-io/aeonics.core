@@ -288,8 +288,8 @@ public class Parameter implements Documented
 	 * Computes the final value of this parameter: the default value when no value is given, then the constructs of a
 	 * bindable parameter substituted against the context.
 	 * <p>The value is taken as given: a JSON parameter is decoded once, where its value enters the platform (the
-	 * template, the direct set of an entity parameter, the configuration, the endpoint request), so a substituted value is always a text inside the
-	 * structure, never a part of it.</p>
+	 * template, the direct set of an entity parameter, the configuration, the endpoint request), so a substituted value
+	 * is always a text inside the structure, never a part of it.</p>
 	 * @param value the parameter value
 	 * @param context the current context
 	 * @return the final parameter value, a copy when it is bound
