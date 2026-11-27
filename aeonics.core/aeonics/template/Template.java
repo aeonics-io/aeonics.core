@@ -19,7 +19,6 @@ import aeonics.manager.Manager;
 import aeonics.util.Callback;
 import aeonics.util.Documented;
 import aeonics.util.Functions.BiConsumer;
-import aeonics.util.Json;
 import aeonics.util.Snapshotable.SnapshotMode;
 import aeonics.util.StringUtils;
 import aeonics.util.Tuples.Tuple;
@@ -534,12 +533,9 @@ public class Template<T extends Entity> implements Documented
 		
 		for( Parameter p : parameters.values() )
 		{
-			Data value = data_parameters.get(p.name());
+			Data value = p.decode(data_parameters.get(p.name()));
 			if( enforceParameterValidation() && !p.validate(value) )
 				throw new IllegalArgumentException("Invalid value for parameter " + p.name());
-			
-			if( p.format().equals(Parameter.Format.JSON) && value.isString() )
-				value = Json.decode(value.asString());
 			
 			instance.parameters().put(p.name(), Tuple.of(value, p));
 		}
@@ -564,12 +560,10 @@ public class Template<T extends Entity> implements Documented
 			{
 				for( Parameter p : r.parameters().values() )
 				{
-					Data value = link.get(p.name());
+					Data value = p.decode(link.get(p.name()));
 					if( enforceParameterValidation() && !p.validate(value) )
 						throw new IllegalArgumentException("Invalid value for parameter " + p.name() + " of relationship " + r.name());
-					
-					if( p.format().equals(Parameter.Format.JSON) && value.isString() )
-						link.put(p.name(), Json.decode(value.asString()));
+					if( value != link.get(p.name()) ) link.put(p.name(), value);
 				}
 				instance.addUncheckedRelation(r.name(), link.asString("id"), link);
 			}
@@ -620,12 +614,9 @@ public class Template<T extends Entity> implements Documented
 		{
 			if( !data_parameters.containsKey(p.name()) ) continue;
 		
-			Data value = data_parameters.get(p.name());
+			Data value = p.decode(data_parameters.get(p.name()));
 			if( enforceParameterValidation() && !p.validate(value) )
 				throw new IllegalArgumentException("Invalid value for parameter " + p.name());
-		
-			if( p.format().equals(Parameter.Format.JSON) && value.isString() )
-				value = Json.decode(value.asString());
 		
 			values.put(p, value);
 		}
@@ -645,12 +636,10 @@ public class Template<T extends Entity> implements Documented
 			{
 				for( Parameter p : r.parameters().values() )
 				{
-					Data value = link.get(p.name());
+					Data value = p.decode(link.get(p.name()));
 					if( enforceParameterValidation() && !p.validate(value) )
 						throw new IllegalArgumentException("Invalid value for parameter " + p.name() + " of relationship " + r.name());
-		
-					if( p.format().equals(Parameter.Format.JSON) && value.isString() )
-						link.put(p.name(), Json.decode(value.asString()));
+					if( value != link.get(p.name()) ) link.put(p.name(), value);
 				}
 			}
 		

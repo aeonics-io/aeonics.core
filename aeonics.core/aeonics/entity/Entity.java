@@ -297,6 +297,7 @@ public class Entity implements Exportable, Snapshotable
 	/**
 	 * Sets the value of the specified parameter.
 	 * <p><b>Caution:</b> using this method manually will bypass the {@link Template#update(Data, Entity)} and will ignore the potential onUpdate handlers.</p>
+	 * <p>The text of a declared JSON parameter is decoded, then the value is validated, as the template does.</p>
 	 * @param parameter the parameter name
 	 * @param value the new value
 	 * @param <T> this entity type
@@ -307,9 +308,8 @@ public class Entity implements Exportable, Snapshotable
 	@SuppressWarnings("unchecked")
 	public <T extends Entity> T parameter(String parameter, Object value)
 	{
-		Data data = Data.of(value);
-		
 		Tuple<Data, Parameter> t = parameters().get(parameter);
+		Data data = t == null ? Data.of(value) : t.b.decode(Data.of(value));
 		if( t == null )
 		{
 			t = Tuple.of(data, new Parameter(parameter));
