@@ -566,20 +566,6 @@ public class Database extends Item<Database.Type>
 		private volatile boolean closed = false;
 		
 		/**
-		 * Closes the connection pool of this database, when the entity is removed from the registry: the idle
-		 * connections are closed now, the ones in use when they are returned, and no new connection is given.
-		 */
-		@Override
-		public void close()
-		{
-			closed = true;
-			for( PooledConnection c = idle.poll(); c != null; c = idle.poll() )
-			{
-				try { c.destroy(); } catch(Exception e) { /* silent */ }
-			}
-		}
-		
-		/**
 		 * List of idle connections
 		 */
 		private LinkedBlockingQueue<PooledConnection> idle = new LinkedBlockingQueue<PooledConnection>();
@@ -699,6 +685,20 @@ public class Database extends Item<Database.Type>
 			{
 				deadConnection(c);
 				throw e;
+			}
+		}
+		
+		/**
+		 * Closes the connection pool of this database, when the entity is removed from the registry: the idle
+		 * connections are closed now, the ones in use when they are returned, and no new connection is given.
+		 */
+		@Override
+		public void close()
+		{
+			closed = true;
+			for( PooledConnection c = idle.poll(); c != null; c = idle.poll() )
+			{
+				try { c.destroy(); } catch(Exception e) { /* silent */ }
 			}
 		}
 		
