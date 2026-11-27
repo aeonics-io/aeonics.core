@@ -1,5 +1,6 @@
 package aeonics.entity;
 
+import java.io.Closeable;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.JDBCType;
@@ -468,7 +469,7 @@ public class Database extends Item<Database.Type>
 	/**
 	 * Superclass for all database entities.
 	 */
-	public static class Type extends Entity
+	public static class Type extends Entity implements Closeable
 	{
 		/**
 		 * The inline connection supplier
@@ -560,6 +561,25 @@ public class Database extends Item<Database.Type>
 		private ResizableSemaphore permits = new ResizableSemaphore(1);
 		
 		/**
+		 * Whether the pool is closed: no connection is given any more, and each one is closed when it returns
+		 */
+		private volatile boolean closed = false;
+		
+		/**
+		 * Closes the connection pool of this database, when the entity is removed from the registry: the idle
+		 * connections are closed now, the ones in use when they are returned, and no new connection is given.
+		 */
+		@Override
+		public void close()
+		{
+			closed = true;
+			for( PooledConnection c = idle.poll(); c != null; c = idle.poll() )
+			{
+				try { c.destroy(); } catch(Exception e) { /* silent */ }
+			}
+		}
+		
+		/**
 		 * List of idle connections
 		 */
 		private LinkedBlockingQueue<PooledConnection> idle = new LinkedBlockingQueue<PooledConnection>();
@@ -631,11 +651,12 @@ public class Database extends Item<Database.Type>
 		 * 
 		 * @param timeout the maximum number of milliseconds to wait for a connection to be available. A negative value means wait forever.
 		 * @return the next available connection
-		 * @throws SQLException if an underlying exception is raised, or if a timeout happens
+		 * @throws SQLException if an underlying exception is raised, if a timeout happens, or if the database is closed
 		 * @throws InterruptedException if the operation is interrupted while waiting
 		 */
 		public PooledConnection next(long timeout) throws SQLException, InterruptedException
 		{
+			if( closed ) throw new SQLException("The database is closed");
 			if( timeout > 0 )
 			{
 				if( !permits.tryAcquire(timeout, TimeUnit.MILLISECONDS) )
@@ -647,6 +668,7 @@ public class Database extends Item<Database.Type>
 			PooledConnection c;
 			try
 			{
+				if( closed ) throw new SQLException("The database is closed");
 				// past this point means that we are allowed to get a connection.
 				// if none left, create one
 				c = idle.poll();
@@ -691,8 +713,15 @@ public class Database extends Item<Database.Type>
 		{
 			if( active.remove(connection) )
 			{
-				if( connection.isValid() )
+				if( !closed && connection.isValid() )
+				{
 					idle.offer(connection);
+					// closed meanwhile: the pool does not keep it
+					if( closed && idle.remove(connection) )
+					{
+						try { connection.destroy(); } catch(Exception e) { /* silent */ }
+					}
+				}
 				else
 				{
 					try { connection.destroy(); } catch(Exception e) { /* silent */ }
