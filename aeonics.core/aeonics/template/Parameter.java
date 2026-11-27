@@ -231,9 +231,7 @@ public class Parameter implements Documented
 		try
 		{
 			if( defaultValueSupplier == null ) return null;
-			Data value = Data.of(defaultValueSupplier.get());
-			if( value.isString() && Format.JSON.equals(format()) ) return Json.decode(value.asString());
-			return value;
+			return decode(Data.of(defaultValueSupplier.get()));
 		}
 		catch(Exception e)
 		{
@@ -241,6 +239,20 @@ public class Parameter implements Documented
 			return null;
 		}
 	}
+	/**
+	 * Returns a value as this parameter holds it: the text of a JSON parameter is decoded, any other value is kept as
+	 * is. A value is decoded once, where it enters the platform, and validated after.
+	 * @param value the value given
+	 * @return the value to validate and hold
+	 * @throws IllegalArgumentException if the text of a JSON parameter nests deeper than {@link Json#MAX_DEPTH}
+	 * levels or uses a container as an object key
+	 */
+	public Data decode(Data value)
+	{
+		if( value != null && value.isString() && Format.JSON.equals(format()) ) return Json.decode(value.asString());
+		return value;
+	}
+	
 	/**
 	 * Defines an optional default value for this parameter.
 	 * CAUTION: use this method only for scalar values because the default value will be shared 
@@ -276,8 +288,8 @@ public class Parameter implements Documented
 	 * Computes the final value of this parameter: the default value when no value is given, then the constructs of a
 	 * bindable parameter substituted against the context.
 	 * <p>The value is taken as given: a JSON parameter is decoded once, where its value enters the platform (the
-	 * template, the configuration, the endpoint request), so a substituted value is always a text inside the
-	 * structure, never a part of it.</p>
+	 * template, the direct set of an entity parameter, the configuration, the endpoint request), so a substituted value
+	 * is always a text inside the structure, never a part of it.</p>
 	 * @param value the parameter value
 	 * @param context the current context
 	 * @return the final parameter value, a copy when it is bound

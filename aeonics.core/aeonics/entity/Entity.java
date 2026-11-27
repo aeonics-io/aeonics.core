@@ -297,24 +297,25 @@ public class Entity implements Exportable, Snapshotable
 	/**
 	 * Sets the value of the specified parameter.
 	 * <p><b>Caution:</b> using this method manually will bypass the {@link Template#update(Data, Entity)} and will ignore the potential onUpdate handlers.</p>
+	 * <p>The text of a declared JSON parameter is decoded, then the value is validated, as the template does.</p>
 	 * @param parameter the parameter name
 	 * @param value the new value
 	 * @param <T> this entity type
 	 * @return this
 	 * @see Parameter#validate(Data)
-	 * @throws IllegalArgumentException if the provided value does not pass parameter validation
+	 * @throws IllegalArgumentException if the provided value does not pass parameter validation, or is the unreadable
+	 * text of a JSON parameter
 	 */
 	@SuppressWarnings("unchecked")
 	public <T extends Entity> T parameter(String parameter, Object value)
 	{
-		Data data = Data.of(value);
-		
 		Tuple<Data, Parameter> t = parameters().get(parameter);
 		if( t == null )
 		{
-			t = Tuple.of(data, new Parameter(parameter));
+			t = Tuple.of(Data.of(value), new Parameter(parameter));
 			parameters().put(parameter, t);
 		}
+		Data data = t.b.decode(Data.of(value));
 		if( t.b.validate(data) )
 			t.a = data;
 		else
