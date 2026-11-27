@@ -560,10 +560,11 @@ public class Template<T extends Entity> implements Documented
 			{
 				for( Parameter p : r.parameters().values() )
 				{
-					Data value = p.decode(link.get(p.name()));
+					Data given = link.get(p.name());
+					Data value = p.decode(given);
 					if( enforceParameterValidation() && !p.validate(value) )
 						throw new IllegalArgumentException("Invalid value for parameter " + p.name() + " of relationship " + r.name());
-					if( value != link.get(p.name()) ) link.put(p.name(), value);
+					if( value != given ) link.put(p.name(), value);
 				}
 				instance.addUncheckedRelation(r.name(), link.asString("id"), link);
 			}
@@ -636,10 +637,11 @@ public class Template<T extends Entity> implements Documented
 			{
 				for( Parameter p : r.parameters().values() )
 				{
-					Data value = p.decode(link.get(p.name()));
+					Data given = link.get(p.name());
+					Data value = p.decode(given);
 					if( enforceParameterValidation() && !p.validate(value) )
 						throw new IllegalArgumentException("Invalid value for parameter " + p.name() + " of relationship " + r.name());
-					if( value != link.get(p.name()) ) link.put(p.name(), value);
+					if( value != given ) link.put(p.name(), value);
 				}
 			}
 		

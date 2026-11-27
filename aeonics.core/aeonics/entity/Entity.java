@@ -303,18 +303,19 @@ public class Entity implements Exportable, Snapshotable
 	 * @param <T> this entity type
 	 * @return this
 	 * @see Parameter#validate(Data)
-	 * @throws IllegalArgumentException if the provided value does not pass parameter validation
+	 * @throws IllegalArgumentException if the provided value does not pass parameter validation, or is the unreadable
+	 * text of a JSON parameter
 	 */
 	@SuppressWarnings("unchecked")
 	public <T extends Entity> T parameter(String parameter, Object value)
 	{
 		Tuple<Data, Parameter> t = parameters().get(parameter);
-		Data data = t == null ? Data.of(value) : t.b.decode(Data.of(value));
 		if( t == null )
 		{
-			t = Tuple.of(data, new Parameter(parameter));
+			t = Tuple.of(Data.of(value), new Parameter(parameter));
 			parameters().put(parameter, t);
 		}
+		Data data = t.b.decode(Data.of(value));
 		if( t.b.validate(data) )
 			t.a = data;
 		else
