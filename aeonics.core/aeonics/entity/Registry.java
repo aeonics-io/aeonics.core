@@ -212,7 +212,6 @@ public class Registry<T extends Entity> implements Iterable<T>, Exportable
 			if( e != null && e.internal() ) throw new IllegalArgumentException("Cannot replace an internal entity");
 		}
 		T replaced = entities.put(entity.id(), entity);
-		// a replaced entity is closed as a removed one is
 		if( replaced != null && replaced != entity ) closeIfCloseable(replaced);
 		onAdd().trigger(entity);
 		return entity;

@@ -305,8 +305,8 @@ public class Database extends Item<Database.Type>
 		 */
 		public Data query(String sql, Object... params) throws SQLException
 		{
-			Connection connection = link();
-			try( PreparedStatement p = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS) )
+			Connection link = link();
+			try( PreparedStatement p = link.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS) )
 			{
 				for( int i = 0; i < params.length; i++ )
 				{
@@ -355,7 +355,7 @@ public class Database extends Item<Database.Type>
 			}
 			catch(SQLException e)
 			{
-				if( !connection.isValid(1) )
+				if( !link.isValid(1) )
 					dead();
 				Manager.of(Logger.class).finer(Database.class, sql);
 				Manager.of(Logger.class).finer(Database.class, e);
@@ -390,10 +390,10 @@ public class Database extends Item<Database.Type>
 		 */
 		public Data tables() throws SQLException
 		{
-			Connection connection = link();
+			Connection link = link();
 			try
 			{
-				ResultSet r = connection.getMetaData().getTables(connection.getCatalog(), connection.getSchema(), "%", null);
+				ResultSet r = link.getMetaData().getTables(link.getCatalog(), link.getSchema(), "%", null);
 				Data tables = Data.list();
 				while( r.next() )
 				{
@@ -435,10 +435,10 @@ public class Database extends Item<Database.Type>
 		 */
 		public Data columns(String table) throws SQLException
 		{
-			Connection connection = link();
+			Connection link = link();
 			try
 			{
-				ResultSet r = connection.getMetaData().getColumns(connection.getCatalog(), connection.getSchema(), table, null);
+				ResultSet r = link.getMetaData().getColumns(link.getCatalog(), link.getSchema(), table, null);
 				if( !r.next() )
 				{
 					// maybe the table name is not an exact match
@@ -452,11 +452,11 @@ public class Database extends Item<Database.Type>
 						}
 					}
 					
-					r = connection.getMetaData().getColumns(connection.getCatalog(), connection.getSchema(), table, null);
+					r = link.getMetaData().getColumns(link.getCatalog(), link.getSchema(), table, null);
 					if( !r.next() ) return Data.list();
 				}
 				
-				ResultSet rpk = connection.getMetaData().getPrimaryKeys(connection.getCatalog(), connection.getSchema(), table);
+				ResultSet rpk = link.getMetaData().getPrimaryKeys(link.getCatalog(), link.getSchema(), table);
 				List<String> primary = new LinkedList<>();
 				while( rpk.next() )
 					primary.add(rpk.getString("COLUMN_NAME"));
@@ -883,8 +883,9 @@ public class Database extends Item<Database.Type>
 		 * </pre>
 		 * 
 		 * @param operations the function to run operations, it accepts the single connection to query against.
-		 * @throws SQLException if an error happens
-		 * @throws InterruptedException if the transation was interrupted or could not start in due time
+		 * @throws SQLException if the transaction fails: a database error, a failure of the connection, or any other
+		 * failure of the operations, which is its cause
+		 * @throws InterruptedException if the transaction was interrupted or could not start in due time
 		 */
 		public void transaction(Consumer<PooledConnection> operations) throws SQLException, InterruptedException
 		{
@@ -893,22 +894,29 @@ public class Database extends Item<Database.Type>
 			// a failure on the connection itself fails the transaction as a database error, and the connection is
 			// taken out of the pool with its permit
 			boolean broken = false;
+			boolean committed = false;
 			try
 			{
 				try { c.link().setAutoCommit(false); }
-				catch(SQLException x) { broken = true; throw x; }
+				catch(Exception x) { broken = true; throw x instanceof SQLException ? (SQLException) x : new SQLException(x); }
 				operations.accept(c);
 				c.link().commit();
+				committed = true;
+			}
+			catch(InterruptedException e)
+			{
+				throw e;
 			}
 			catch(Exception e)
 			{
-				Connection link = c.connection;
-				if( link != null ) try { link.rollback(); } catch(Exception x) { broken = true; }
 				throw e instanceof SQLException ? (SQLException) e : new SQLException(e);
 			}
 			finally
 			{
 				Connection link = c.connection;
+				// whatever the failure, an error included, nothing is committed: rolled back before auto-commit is
+				// restored, which would commit it
+				if( !committed && link != null ) try { link.rollback(); } catch(Exception x) { broken = true; }
 				if( !broken && link != null ) try { link.setAutoCommit(true); } catch(Exception x) { broken = true; }
 				
 				if( broken || link == null ) c.dead();
