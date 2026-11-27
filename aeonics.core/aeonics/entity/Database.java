@@ -566,6 +566,12 @@ public class Database extends Item<Database.Type>
 		private volatile boolean closed = false;
 		
 		/**
+		 * Held while a connection is given and while the pool closes: a connection given is either in use when the
+		 * pool closes, or refused
+		 */
+		private final Object closing = new Object();
+		
+		/**
 		 * List of idle connections
 		 */
 		private LinkedBlockingQueue<PooledConnection> idle = new LinkedBlockingQueue<PooledConnection>();
@@ -654,22 +660,24 @@ public class Database extends Item<Database.Type>
 			PooledConnection c;
 			try
 			{
-				if( closed ) throw new SQLException("The database is closed");
-				// past this point means that we are allowed to get a connection.
-				// if none left, create one
-				c = idle.poll();
-				if( c == null )
-					c = connection();
-				if( c == null )
-					throw new SQLException("No connection available");
+				synchronized(closing)
+				{
+					if( closed ) throw new SQLException("The database is closed");
+					// past this point means that we are allowed to get a connection.
+					// if none left, create one
+					c = idle.poll();
+					if( c == null )
+						c = connection();
+					if( c == null )
+						throw new SQLException("No connection available");
+					active.offer(c);
+				}
 			}
 			catch(Exception e)
 			{
 				permits.release();
 				throw e;
 			}
-			
-			active.offer(c);
 			
 			try
 			{
@@ -693,12 +701,32 @@ public class Database extends Item<Database.Type>
 		 * connections are closed now, the ones in use when they are returned, and no new connection is given.
 		 */
 		@Override
-		public void close()
+		public void close() { close(false); }
+		
+		/**
+		 * Closes the connection pool of this database: the idle connections are closed now, and no new connection is
+		 * given. A forced close also closes the connections in use now, so that nothing holds the database any more:
+		 * their pending and next operations fail.
+		 * @param force whether to close the connections in use now rather than when they are returned
+		 */
+		public void close(boolean force)
 		{
-			closed = true;
-			for( PooledConnection c = idle.poll(); c != null; c = idle.poll() )
+			synchronized(closing)
 			{
-				try { c.destroy(); } catch(Exception e) { /* silent */ }
+				closed = true;
+				for( PooledConnection c = idle.poll(); c != null; c = idle.poll() )
+				{
+					try { c.destroy(); } catch(Exception e) { /* silent */ }
+				}
+				if( !force ) return;
+				// only the jdbc link is closed: the connection stays whole, so its user's operations fail with an
+				// SQLException; its permit is released now, so that a waiter wakes up and is refused
+				for( PooledConnection c = active.poll(); c != null; c = active.poll() )
+				{
+					Connection link = c.connection;
+					if( link != null ) try { link.close(); } catch(Exception e) { /* silent */ }
+					permits.release();
+				}
 			}
 		}
 		
