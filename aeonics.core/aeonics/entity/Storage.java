@@ -60,26 +60,21 @@ public abstract class Storage extends Item<Storage.Type>
 	 * <li>parent directory '..' are honored</li>
 	 * <li>backslashes '\\' are converted to '/'</li>
 	 * <li>blank or null is converted to ""</li>
-	 * <li>control characters (C0, DEL and C1) are removed</li>
 	 * </ul>
-	 * <p>Control characters are removed before the path is split and resolved, so the rules hold on the result:
-	 * the normalized path never contains an empty, '.' or '..' segment nor any control character.
-	 * A '..' that would climb above the root has nothing to remove and is dropped.</p>
+	 * <p>A path holding a control character (C0, DEL and C1) or a format character (invisible formatting such as
+	 * zero width or direction marks) is refused rather than repaired. The normalized path never contains an empty,
+	 * '.' or '..' segment. A '..' that would climb above the root has nothing to remove and is dropped.</p>
 	 * @param path the requested path
 	 * @return the normalized path
+	 * @throws IllegalArgumentException if the path holds a control or a format character
 	 */
 	public static String normalize(String path)
 	{
 		if( path == null ) return "";
 		
-		StringBuilder clean = new StringBuilder(path.length());
-		for( int i = 0; i < path.length(); i++ )
-		{
-			char c = path.charAt(i);
-			if( c == '\\' ) clean.append('/');
-			else if( !Character.isISOControl(c) ) clean.append(c);
-		}
-		String cleaned = clean.toString();
+		if( path.codePoints().anyMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT) )
+			throw new IllegalArgumentException("Invalid path: control and format characters are not allowed");
+		String cleaned = path.replace('\\', '/');
 		if( cleaned.isBlank() ) return "";
 		
 		String[] parts = StringUtils.split(cleaned, "/");
@@ -102,6 +97,7 @@ public abstract class Storage extends Item<Storage.Type>
 	 * @param root the root path to resolve against (will not be normalized)
 	 * @param path the requested path (will be normalized)
 	 * @return the resolved path
+	 * @throws IllegalArgumentException if the path holds a control or a format character
 	 */
 	public static String resolve(String root, String path)
 	{
@@ -395,15 +391,29 @@ public abstract class Storage extends Item<Storage.Type>
 				Collection<String> paths = new LinkedList<String>();
 				if( Files.isRegularFile(p) )
 				{
-					paths.add(relativize(root, p.toString()));
+					listed(paths, root, p, "");
 				}
 				else
 				{
-					walk(p, new ArrayList<Path>(), (f) -> paths.add(relativize(root, f.toString())));
+					walk(p, new ArrayList<Path>(), (f) -> listed(paths, root, f, ""));
 				}
 				return paths;
 			}
 
+			/**
+			 * Adds a file found on disk to a listing, relative to a root. A file whose name the storage refuses (a
+			 * control or a format character) cannot be reached through the storage, and is left out.
+			 * @param paths the listing
+			 * @param root the root the path is relative to
+			 * @param file the file found
+			 * @param suffix appended to the relative path, "/" for a folder
+			 */
+			private static void listed(Collection<String> paths, String root, Path file, String suffix)
+			{
+				try { paths.add(relativize(root, file.toString()) + suffix); }
+				catch(IllegalArgumentException e) { /* not reachable through the storage */ }
+			}
+			
 			/**
 			 * Walks the folder recursively and gives every regular file found, following links like <code>find -L</code>.
 			 * A folder already on the current walk path (a link loop) is not entered again.
@@ -444,10 +454,7 @@ public abstract class Storage extends Item<Storage.Type>
 				{
 					files
 						.forEach((f) -> {
-							if( Files.isDirectory(f) )
-								paths.add(relativize(p.toString(), f.toString()) + "/");
-							else
-								paths.add(relativize(p.toString(), f.toString()));
+							listed(paths, p.toString(), f, Files.isDirectory(f) ? "/" : "");
 						});
 				}
 				catch(Exception e) { throw new RuntimeException(e); }

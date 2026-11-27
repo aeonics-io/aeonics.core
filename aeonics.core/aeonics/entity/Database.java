@@ -540,6 +540,7 @@ public class Database extends Item<Database.Type>
 			if( connection != null )
 			{
 				PooledConnection c = connection.get();
+				if( c == null ) return null;
 				try { c.connection.setAutoCommit(true); }
 				catch(Exception e)
 				{
@@ -562,12 +563,11 @@ public class Database extends Item<Database.Type>
 		 */
 		private static class ResizableSemaphore extends Semaphore
 		{
-			private int size;
+			private volatile int size;
 			public ResizableSemaphore(int size) { super(size); this.size = size; }
 			public synchronized void reduceBy(int value)
 			{
 				if( value <= 0 ) return;
-				if( value >= size ) value = size - 1;
 				super.reducePermits(value);
 			}
 			public int size() { return size; }
@@ -610,7 +610,7 @@ public class Database extends Item<Database.Type>
 		 * @hidden
 		 */
 		@Internal
-		public void refreshPoolSize()
+		public synchronized void refreshPoolSize()
 		{
 			int value = Math.max(1, size());
 			int size = permits.size();
@@ -626,29 +626,17 @@ public class Database extends Item<Database.Type>
 			{
 				if( value <= 0 ) throw new IllegalArgumentException("Cannot reduce pool size of " + size + " to " + value);
 				
-				permits.size = value;
 				permits.reduceBy(size-value);
+				permits.size = value;
 				
-				// we need to purge some connections
-				int clean = size-value;
-				// first start with idle connections
-				while( clean > 0 && !idle.isEmpty() )
+				// the connections in use give their permit back as usual, so no more than the new size are in use
+				// once they return; the idle connections beyond the new size are closed
+				while( idle.size() > value )
 				{
 					PooledConnection c = idle.poll();
 					if( c == null ) break;
 					try { c.destroy(); } catch(Exception e) { /* silent */ }
-					clean--;
 				}
-				// if we need to purge more, continue active connections
-				while( clean > 0 && !active.isEmpty() )
-				{
-					PooledConnection c = active.poll();
-					if( c == null ) break;
-					clean--;
-				}
-				// maybe we did not clear enough because we did not have enough in the first
-				// place, or because of race condition. Anyway, those would become dormant which 
-				// will not consume much
 			}
 		}
 		
@@ -661,13 +649,39 @@ public class Database extends Item<Database.Type>
 		 * 
 		 * @param timeout the maximum number of milliseconds to wait for a connection to be available. A negative value means wait forever.
 		 * @return the next available connection
-		 * @throws SQLException if an underlying exception is raised, if a timeout happens, or if the database is closed
+		 * @throws SQLException if an underlying exception is raised, if a timeout happens, if no valid connection is found
+		 * after trying each idle one and a new one, or if the database is closed
 		 * @throws InterruptedException if the operation is interrupted while waiting
 		 */
 		public PooledConnection next(long timeout) throws SQLException, InterruptedException
 		{
+			// a connection found invalid is replaced: each stale idle connection is tried once, then a new one, all
+			// within the one timeout
+			long deadline = timeout >= 0 ? System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout) : 0;
+			for( int attempt = 0; ; attempt++ )
+			{
+				long remaining = timeout >= 0 ? Math.max(0, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())) : -1;
+				PooledConnection c = nextCandidate(remaining);
+				boolean valid;
+				try { valid = c.isValid(); }
+				catch(Exception e) { deadConnection(c); throw e; }
+				if( valid ) return c;
+				deadConnection(c);
+				if( attempt >= permits.size() ) throw new SQLException("No valid database connection");
+			}
+		}
+		
+		/**
+		 * Takes a permit and an idle or a new connection, not checked yet
+		 * @param timeout the maximum number of milliseconds to wait for a permit, a negative value means wait forever
+		 * @return the connection, marked in use
+		 * @throws SQLException if no permit is available in time, no connection can be made, or the database is closed
+		 * @throws InterruptedException if the operation is interrupted while waiting
+		 */
+		private PooledConnection nextCandidate(long timeout) throws SQLException, InterruptedException
+		{
 			if( closed ) throw new SQLException("The database is closed");
-			if( timeout > 0 )
+			if( timeout >= 0 )
 			{
 				if( !permits.tryAcquire(timeout, TimeUnit.MILLISECONDS) )
 					throw new SQLException("No database connection available within allowed timeframe");
@@ -696,22 +710,7 @@ public class Database extends Item<Database.Type>
 				permits.release();
 				throw e;
 			}
-			
-			try
-			{
-				if( c.isValid() )
-					return c;
-				else
-				{
-					deadConnection(c);
-					return next(timeout); // get a new connection
-				}
-			}
-			catch(Exception e)
-			{
-				deadConnection(c);
-				throw e;
-			}
+			return c;
 		}
 		
 		/**
@@ -759,7 +758,8 @@ public class Database extends Item<Database.Type>
 		{
 			if( active.remove(connection) )
 			{
-				if( !closed && connection.isValid() )
+				// beyond the size of the pool, as after a shrink, a returned connection is closed rather than kept
+				if( !closed && idle.size() < permits.size() && connection.isValid() )
 				{
 					idle.offer(connection);
 					// closed meanwhile: the pool does not keep it
