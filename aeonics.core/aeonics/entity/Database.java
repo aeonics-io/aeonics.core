@@ -693,12 +693,27 @@ public class Database extends Item<Database.Type>
 		 * connections are closed now, the ones in use when they are returned, and no new connection is given.
 		 */
 		@Override
-		public void close()
+		public void close() { close(false); }
+		
+		/**
+		 * Closes the connection pool of this database: the idle connections are closed now, and no new connection is
+		 * given. A forced close also closes the connections in use now, so that nothing holds the database any more:
+		 * their pending and next operations fail.
+		 * @param force whether to close the connections in use now rather than when they are returned
+		 */
+		public void close(boolean force)
 		{
 			closed = true;
 			for( PooledConnection c = idle.poll(); c != null; c = idle.poll() )
 			{
 				try { c.destroy(); } catch(Exception e) { /* silent */ }
+			}
+			if( !force ) return;
+			// the link of a connection in use is closed under its user, who gets an SQLException, never a null
+			for( PooledConnection c = active.poll(); c != null; c = active.poll() )
+			{
+				Connection link = c.connection;
+				if( link != null ) try { link.close(); } catch(Exception e) { /* silent */ }
 			}
 		}
 		
