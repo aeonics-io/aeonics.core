@@ -260,10 +260,9 @@ public class Parameter implements Documented
 	}
 	/**
 	 * Returns a value as this parameter holds it: the text of a JSON parameter is decoded, any other value is kept as
-	 * is. The text is trimmed first. An empty text is kept, to be checked as given, except on an optional parameter that
-	 * holds a map or a list ({@link Rule#JSON_MAP}, {@link Rule#JSON_LIST}), where it is the empty one, as a JSON null
-	 * is on any such parameter. A value is decoded once, where it enters the
-	 * platform, and validated after.
+	 * is. The text is trimmed first. An empty text is kept, to be checked as given, except on an optional parameter
+	 * that holds a map or a list ({@link Rule#JSON_MAP}, {@link Rule#JSON_LIST}), where it is the empty one, as a JSON
+	 * null is on any such parameter. A value is decoded once, where it enters the platform, and validated after.
 	 * @param value the value given
 	 * @return the value to validate and hold
 	 * @throws IllegalArgumentException if the text of a JSON parameter nests deeper than {@link Json#MAX_DEPTH}
@@ -274,7 +273,7 @@ public class Parameter implements Documented
 		if( value == null || !value.isString() || !Format.JSON.equals(format()) ) return value;
 		String text = value.asString().strip();
 		Data shape = emptyContainer();
-		// an empty text is a value, checked as given: the empty container of an optional map or list, refused otherwise
+		// an empty text is the empty container of an optional map or list, otherwise it is kept and checked as given
 		if( text.isEmpty() ) return shape != null && optional() ? shape : Data.of(text);
 		Data decoded = Json.decode(text);
 		// a JSON null on a map or a list is the empty one
