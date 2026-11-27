@@ -74,13 +74,7 @@ public abstract class Storage extends Item<Storage.Type>
 		
 		if( path.codePoints().anyMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT) )
 			throw new IllegalArgumentException("Invalid path: control and format characters are not allowed");
-		StringBuilder clean = new StringBuilder(path.length());
-		for( int i = 0; i < path.length(); i++ )
-		{
-			char c = path.charAt(i);
-			clean.append(c == '\\' ? '/' : c);
-		}
-		String cleaned = clean.toString();
+		String cleaned = path.replace('\\', '/');
 		if( cleaned.isBlank() ) return "";
 		
 		String[] parts = StringUtils.split(cleaned, "/");
