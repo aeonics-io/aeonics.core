@@ -1155,17 +1155,31 @@ public abstract class Storage extends Item<Storage.Type>
 				return Collections.emptyList();
 			}
 
+			/**
+			 * Drops every table of the database, then resets the cached schema, whether or not every drop succeeded,
+			 * so that the next use reads the tables that are left.
+			 * @throws RuntimeException if a table cannot be dropped, the first failure as its cause
+			 */
 			public void clear()
 			{
+				RuntimeException failure = null;
 				try
 				{
 					for( Data t : schema() )
-						db().query("DROP TABLE " + t.asString("name"));
+					{
+						try { db().query("DROP TABLE " + t.asString("name")); }
+						catch(Exception e)
+						{
+							if( failure == null ) failure = new RuntimeException("The database storage could not be cleared", e);
+							else failure.addSuppressed(e);
+						}
+					}
 				}
-				catch(Exception e)
+				finally
 				{
-					Manager.of(Logger.class).finer(Database.class, e);
+					schema.set(null);
 				}
+				if( failure != null ) throw failure;
 			}
 		}
 		
