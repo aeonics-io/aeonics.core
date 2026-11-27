@@ -563,7 +563,7 @@ public class Database extends Item<Database.Type>
 		 */
 		private static class ResizableSemaphore extends Semaphore
 		{
-			private int size;
+			private volatile int size;
 			public ResizableSemaphore(int size) { super(size); this.size = size; }
 			public synchronized void reduceBy(int value)
 			{
@@ -649,15 +649,19 @@ public class Database extends Item<Database.Type>
 		 * 
 		 * @param timeout the maximum number of milliseconds to wait for a connection to be available. A negative value means wait forever.
 		 * @return the next available connection
-		 * @throws SQLException if an underlying exception is raised, if a timeout happens, or if the database is closed
+		 * @throws SQLException if an underlying exception is raised, if a timeout happens, if no valid connection is found
+		 * after trying each idle one and a new one, or if the database is closed
 		 * @throws InterruptedException if the operation is interrupted while waiting
 		 */
 		public PooledConnection next(long timeout) throws SQLException, InterruptedException
 		{
-			// a connection found invalid is replaced: each stale idle connection is tried once, then a new one
+			// a connection found invalid is replaced: each stale idle connection is tried once, then a new one, all
+			// within the one timeout
+			long deadline = timeout >= 0 ? System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout) : 0;
 			for( int attempt = 0; ; attempt++ )
 			{
-				PooledConnection c = nextCandidate(timeout);
+				long remaining = timeout >= 0 ? Math.max(0, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())) : -1;
+				PooledConnection c = nextCandidate(remaining);
 				boolean valid;
 				try { valid = c.isValid(); }
 				catch(Exception e) { deadConnection(c); throw e; }
@@ -677,7 +681,7 @@ public class Database extends Item<Database.Type>
 		private PooledConnection nextCandidate(long timeout) throws SQLException, InterruptedException
 		{
 			if( closed ) throw new SQLException("The database is closed");
-			if( timeout > 0 )
+			if( timeout >= 0 )
 			{
 				if( !permits.tryAcquire(timeout, TimeUnit.MILLISECONDS) )
 					throw new SQLException("No database connection available within allowed timeframe");
@@ -754,7 +758,8 @@ public class Database extends Item<Database.Type>
 		{
 			if( active.remove(connection) )
 			{
-				if( !closed && connection.isValid() )
+				// beyond the size of the pool, as after a shrink, a returned connection is closed rather than kept
+				if( !closed && idle.size() < permits.size() && connection.isValid() )
 				{
 					idle.offer(connection);
 					// closed meanwhile: the pool does not keep it
