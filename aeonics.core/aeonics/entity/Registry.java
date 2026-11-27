@@ -193,8 +193,8 @@ public class Registry<T extends Entity> implements Iterable<T>, Exportable
 	
 	/**
 	 * Adds the specified entity into this registry. The {@link Entity#category()} should match this registry's category.
-	 * If an existing entity is already registered with the same id, it is replaced with the one provided, and closed
-	 * when it is {@link java.io.Closeable}, as a removed entity is.
+	 * If an existing entity is already registered with the same id, it is replaced with the one provided, and leaves
+	 * the registry as a removed entity does: the removal events fire and it is closed when {@link Closeable}.
 	 * 
 	 * <p>Note that internal entities cannot be replaced. If you need to replace an internal entity, remove its internal flag first.</p>
 	 * @param <U> the entity type
@@ -212,7 +212,7 @@ public class Registry<T extends Entity> implements Iterable<T>, Exportable
 			if( e != null && e.internal() ) throw new IllegalArgumentException("Cannot replace an internal entity");
 		}
 		T replaced = entities.put(entity.id(), entity);
-		if( replaced != null && replaced != entity ) closeIfCloseable(replaced);
+		if( replaced != null && replaced != entity ) departed(replaced);
 		onAdd().trigger(entity);
 		return entity;
 	}
@@ -266,8 +266,8 @@ public class Registry<T extends Entity> implements Iterable<T>, Exportable
 		T entity = find(id);
 		if( entity == null || entity.internal() ) return null;
 		if( !entities.remove(entity.id(), entity) ) return null;
-		onRemove().trigger(entity);
-		return closeIfCloseable((U) entity);
+		departed(entity);
+		return (U) entity;
 	}
 	
 	/**
@@ -287,8 +287,8 @@ public class Registry<T extends Entity> implements Iterable<T>, Exportable
 			if( entity != null && !entity.internal() && comparator.test(entity) )
 			{
 				entities.remove(entity.id(), entity);
-				onRemove().trigger(entity);
-				return closeIfCloseable((U) entity);
+				departed(entity);
+				return (U) entity;
 			}
 		}
 		return null;
@@ -318,26 +318,25 @@ public class Registry<T extends Entity> implements Iterable<T>, Exportable
 			if( comparator.test(entity) )
 			{
 				values.remove();
-				onRemove().trigger(entity);
-				closeIfCloseable(entity);
+				departed(entity);
 			}
 		}
 	}
 	
 	/**
-	 * Closes a {@link Closeable} entity
-	 * @param <U> the entity type
+	 * Lets an entity leave the registry, removed or replaced: the removal event of the registry and the one of the
+	 * entity fire, then the entity is closed when it is {@link Closeable}
 	 * @param entity the entity
-	 * @return the entity
 	 */
-	private <U extends T> U closeIfCloseable(U entity)
+	private void departed(T entity)
 	{
+		onRemove().trigger(entity);
+		entity.onRemove().trigger();
 		if( entity instanceof Closeable )
 		{
 			try { ((Closeable) entity).close(); }
 			catch(Exception e) { /* ignore */ }
 		}
-		return entity;
 	}
 	
 	/**

@@ -440,9 +440,13 @@ public class Template<T extends Entity> implements Documented
 	 * <p>When the data carries a <code>mode</code>, <code>category</code> or
 	 * <code>type</code>, as snapshot and export data do, each is required to match this
 	 * template, so a payload can never be restored by the wrong one.</p>
+	 *
+	 * <p>A creation creates: an <code>id</code> already registered in the category is refused, an existing
+	 * entity is changed with {@link #update(Data, Entity)}.</p>
 	 * @param data the user input data
 	 * @return an instance of the target entity
-	 * @throws IllegalArgumentException if the input is refused: an invalid value, or a check that refuses it
+	 * @throws IllegalArgumentException if the input is refused: an invalid value, an id already registered, or a
+	 * check that refuses it
 	 * @throws RuntimeException if an error happens during initialization
 	 */
 	public T create(Data data)
@@ -497,11 +501,10 @@ public class Template<T extends Entity> implements Documented
 	 */
 	private T build(Data data)
 	{
-		if( !onValidate.isEmpty() )
-		{
-			String id = data.asString("id");
-			validate(data, id.isBlank() ? null : Registry.<T>of(category()).get((T e) -> id.equals(e.id())));
-		}
+		String id = data.asString("id");
+		if( !id.isBlank() && Registry.<T>of(category()).get((T e) -> id.equals(e.id())) != null )
+			throw new IllegalArgumentException("An entity with the id " + id + " already exists");
+		if( !onValidate.isEmpty() ) validate(data, null);
 		
 		Supplier<? extends T> creator = creator();
 		if( creator == null )
