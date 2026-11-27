@@ -193,7 +193,8 @@ public class Registry<T extends Entity> implements Iterable<T>, Exportable
 	
 	/**
 	 * Adds the specified entity into this registry. The {@link Entity#category()} should match this registry's category.
-	 * If an existing entity is already registered with the same id, it is replaced with the one provided.
+	 * If an existing entity is already registered with the same id, it is replaced with the one provided, and closed
+	 * when it is {@link java.io.Closeable}, as a removed entity is.
 	 * 
 	 * <p>Note that internal entities cannot be replaced. If you need to replace an internal entity, remove its internal flag first.</p>
 	 * @param <U> the entity type
@@ -210,7 +211,9 @@ public class Registry<T extends Entity> implements Iterable<T>, Exportable
 			Entity e = entities.get(entity.id());
 			if( e != null && e.internal() ) throw new IllegalArgumentException("Cannot replace an internal entity");
 		}
-		entities.put(entity.id(), entity);
+		T replaced = entities.put(entity.id(), entity);
+		// a replaced entity is closed as a removed one is
+		if( replaced != null && replaced != entity ) closeIfCloseable(replaced);
 		onAdd().trigger(entity);
 		return entity;
 	}
