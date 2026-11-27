@@ -164,6 +164,8 @@ public class Parameter implements Documented
 	/**
 	 * Validates the provided value against the {@link #validator()} of this parameter.
 	 * A missing value is checked as the {@link #defaultValue()}, an explicit value, empty included, is checked as given.
+	 * A JSON parameter with the {@link Rule#JSON_MAP} or {@link Rule#JSON_LIST} rule holds a map or a list: a value of
+	 * any other type is refused, whatever its text.
 	 * @param value the value to validate
 	 * @return true if the value is valid for this parameter, false otherwise
 	 */
@@ -192,6 +194,8 @@ public class Parameter implements Documented
 	{
 		String s = value.asString();
 		if( s.length() == 0 && optional() ) return true;
+		if( Format.JSON.equals(format()) && rule() == Rule.JSON_MAP && !value.isMap() ) return false;
+		if( Format.JSON.equals(format()) && rule() == Rule.JSON_LIST && !value.isList() ) return false;
 		if( s.length() < min() || s.length() > max() ) return false;
 		if( values().size() > 0 && !values().contains(s) ) return false;
 		if( rule() != null && !rule().test(s) ) return false;
@@ -223,15 +227,18 @@ public class Parameter implements Documented
 	
 	/**
 	 * Returns the default value of this parameter. The default value of a JSON parameter given as text is the JSON
-	 * text it holds, and it is decoded.
+	 * text it holds, and it is decoded. A JSON parameter that holds a map or a list ({@link Rule#JSON_MAP},
+	 * {@link Rule#JSON_LIST}) without a default value, or with a null one, defaults to an empty map or list.
 	 * @return the default value of this parameter, or null if no default value
 	 */
 	public Data defaultValue()
 	{
 		try
 		{
-			if( defaultValueSupplier == null ) return null;
-			return decode(Data.of(defaultValueSupplier.get()));
+			if( defaultValueSupplier == null ) return emptyContainer();
+			Data value = decode(Data.of(defaultValueSupplier.get()));
+			if( value.isNull() && emptyContainer() != null ) return emptyContainer();
+			return value;
 		}
 		catch(Exception e)
 		{
@@ -241,7 +248,9 @@ public class Parameter implements Documented
 	}
 	/**
 	 * Returns a value as this parameter holds it: the text of a JSON parameter is decoded, any other value is kept as
-	 * is. A value is decoded once, where it enters the platform, and validated after.
+	 * is. An empty text is kept, to be checked as given, and a JSON null on a parameter that holds a map or a list
+	 * ({@link Rule#JSON_MAP}, {@link Rule#JSON_LIST}) is the empty one. A value is decoded once, where it enters the
+	 * platform, and validated after.
 	 * @param value the value given
 	 * @return the value to validate and hold
 	 * @throws IllegalArgumentException if the text of a JSON parameter nests deeper than {@link Json#MAX_DEPTH}
@@ -249,8 +258,25 @@ public class Parameter implements Documented
 	 */
 	public Data decode(Data value)
 	{
-		if( value != null && value.isString() && Format.JSON.equals(format()) ) return Json.decode(value.asString());
-		return value;
+		if( value == null || !value.isString() || !Format.JSON.equals(format()) ) return value;
+		// an empty text is a value, checked as given
+		if( value.asString().isBlank() ) return value;
+		Data decoded = Json.decode(value.asString());
+		// a JSON null on a map or a list is the empty one
+		if( decoded.isNull() && emptyContainer() != null ) return emptyContainer();
+		return decoded;
+	}
+	
+	/**
+	 * Returns a new empty map or list for a JSON parameter that holds one
+	 * @return an empty map for the {@link Rule#JSON_MAP} rule, an empty list for {@link Rule#JSON_LIST}, null otherwise
+	 */
+	private Data emptyContainer()
+	{
+		if( !Format.JSON.equals(format()) ) return null;
+		if( rule() == Rule.JSON_MAP ) return Data.map();
+		if( rule() == Rule.JSON_LIST ) return Data.list();
+		return null;
 	}
 	
 	/**
