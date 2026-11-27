@@ -9,7 +9,6 @@ import aeonics.template.Item;
 import aeonics.template.Parameter;
 import aeonics.template.Relationship;
 import aeonics.template.Template;
-import aeonics.util.Json;
 import aeonics.util.Snapshotable.SnapshotMode;
 import aeonics.util.StringUtils;
 
@@ -58,11 +57,9 @@ public class Group extends Item<Group.Type>
 			.add(new Parameter("attributes")
 				.summary("Attributes")
 				.description("Additional group attributes that all users of this group shall inherit.")
-				.defaultValue(() -> Data.map())
 				.format(Parameter.Format.JSON)
 				.rule(Parameter.Rule.JSON_MAP)
-				.optional(true)
-				.validator((v) -> v != null && (v.isMap() || Json.decode(v.asString()).isMap())))
+				.optional(true))
 			.add(new Relationship("roles")
 				.category(Role.class)
 				.summary("Roles")
