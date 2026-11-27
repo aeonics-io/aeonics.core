@@ -255,6 +255,29 @@ public class Database extends Item<Database.Type>
 		}
 		
 		/**
+		 * Returns the underlying database connection, failing as a database error when it is gone
+		 * @return the underlying database connection
+		 * @throws SQLException if the connection was destroyed
+		 */
+		private Connection link() throws SQLException
+		{
+			Connection c = connection;
+			if( c != null ) return c;
+			dead();
+			throw new SQLException("Underlying database connection is not available");
+		}
+		
+		/**
+		 * Removes this connection from its pool, or only closes it once it has left the pool
+		 */
+		private void dead()
+		{
+			Database.Type p = pool;
+			if( p != null ) p.deadConnection(this);
+			else destroy();
+		}
+		
+		/**
 		 * Returns true if the underlying database connection is ready to perform a query
 		 * @return true if the underlying database connection is ready to perform a query
 		 */
@@ -282,13 +305,8 @@ public class Database extends Item<Database.Type>
 		 */
 		public Data query(String sql, Object... params) throws SQLException
 		{
-			if( connection == null )
-			{
-				pool.deadConnection(this);
-				throw new SQLException("Underlying database connection is not available");
-			}
-			
-			try( PreparedStatement p = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS) )
+			Connection link = link();
+			try( PreparedStatement p = link.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS) )
 			{
 				for( int i = 0; i < params.length; i++ )
 				{
@@ -337,10 +355,8 @@ public class Database extends Item<Database.Type>
 			}
 			catch(SQLException e)
 			{
-				if( !connection.isValid(1) )
-				{
-					this.pool.deadConnection(this);
-				}
+				if( !link.isValid(1) )
+					dead();
 				Manager.of(Logger.class).finer(Database.class, sql);
 				Manager.of(Logger.class).finer(Database.class, e);
 				throw e;
@@ -374,9 +390,10 @@ public class Database extends Item<Database.Type>
 		 */
 		public Data tables() throws SQLException
 		{
+			Connection link = link();
 			try
 			{
-				ResultSet r = connection.getMetaData().getTables(connection.getCatalog(), connection.getSchema(), "%", null);
+				ResultSet r = link.getMetaData().getTables(link.getCatalog(), link.getSchema(), "%", null);
 				Data tables = Data.list();
 				while( r.next() )
 				{
@@ -390,7 +407,7 @@ public class Database extends Item<Database.Type>
 			}
 			catch(SQLException e)
 			{
-				pool.deadConnection(this);
+				dead();
 				throw e;
 			}
 		}
@@ -418,9 +435,10 @@ public class Database extends Item<Database.Type>
 		 */
 		public Data columns(String table) throws SQLException
 		{
+			Connection link = link();
 			try
 			{
-				ResultSet r = connection.getMetaData().getColumns(connection.getCatalog(), connection.getSchema(), table, null);
+				ResultSet r = link.getMetaData().getColumns(link.getCatalog(), link.getSchema(), table, null);
 				if( !r.next() )
 				{
 					// maybe the table name is not an exact match
@@ -434,11 +452,11 @@ public class Database extends Item<Database.Type>
 						}
 					}
 					
-					r = connection.getMetaData().getColumns(connection.getCatalog(), connection.getSchema(), table, null);
+					r = link.getMetaData().getColumns(link.getCatalog(), link.getSchema(), table, null);
 					if( !r.next() ) return Data.list();
 				}
 				
-				ResultSet rpk = connection.getMetaData().getPrimaryKeys(connection.getCatalog(), connection.getSchema(), table);
+				ResultSet rpk = link.getMetaData().getPrimaryKeys(link.getCatalog(), link.getSchema(), table);
 				List<String> primary = new LinkedList<>();
 				while( rpk.next() )
 					primary.add(rpk.getString("COLUMN_NAME"));
@@ -460,7 +478,7 @@ public class Database extends Item<Database.Type>
 			}
 			catch(SQLException e)
 			{
-				pool.deadConnection(this);
+				dead();
 				throw e;
 			}
 		}
@@ -865,38 +883,44 @@ public class Database extends Item<Database.Type>
 		 * </pre>
 		 * 
 		 * @param operations the function to run operations, it accepts the single connection to query against.
-		 * @throws SQLException if an error happens
-		 * @throws InterruptedException if the transation was interrupted or could not start in due time
+		 * @throws SQLException if the transaction fails: a database error, a failure of the connection, or any other
+		 * failure of the operations, which is its cause
+		 * @throws InterruptedException if the transaction was interrupted or could not start in due time
 		 */
 		public void transaction(Consumer<PooledConnection> operations) throws SQLException, InterruptedException
 		{
 			long start = System.nanoTime();
 			PooledConnection c = next(-1);
-			
-			try { c.connection.setAutoCommit(false); }
-			catch(Exception x) { c.destroy(); }
-			
+			// a failure on the connection itself fails the transaction as a database error, and the connection is
+			// taken out of the pool with its permit
+			boolean broken = false;
+			boolean committed = false;
 			try
 			{
+				try { c.link().setAutoCommit(false); }
+				catch(Exception x) { broken = true; throw x instanceof SQLException ? (SQLException) x : new SQLException(x); }
 				operations.accept(c);
-				c.connection.commit();
+				c.link().commit();
+				committed = true;
 			}
-			catch(SQLException e)
+			catch(InterruptedException e)
 			{
-				c.connection.rollback();
 				throw e;
 			}
 			catch(Exception e)
 			{
-				c.connection.rollback();
-				throw new SQLException(e);
+				throw e instanceof SQLException ? (SQLException) e : new SQLException(e);
 			}
 			finally
 			{
-				try { c.connection.setAutoCommit(true); }
-				catch(Exception x) { c.destroy(); }
+				Connection link = c.connection;
+				// whatever the failure, an error included, nothing is committed: rolled back before auto-commit is
+				// restored, which would commit it
+				if( !committed && link != null ) try { link.rollback(); } catch(Exception x) { broken = true; }
+				if( !broken && link != null ) try { link.setAutoCommit(true); } catch(Exception x) { broken = true; }
 				
-				c.close(); // return the connection to the pool
+				if( broken || link == null ) c.dead();
+				else c.close(); // return the connection to the pool
 				Manager.of(Monitor.class).count(this, "time", System.nanoTime() - start);
 			}
 		}

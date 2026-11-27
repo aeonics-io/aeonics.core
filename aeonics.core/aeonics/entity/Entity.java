@@ -618,8 +618,8 @@ public class Entity implements Exportable, Snapshotable
 	private Callback<Void, Entity> onRemove = new Callback<>(this);
 	
 	/**
-	 * Event callback called when the entity is removed from the registry.
-	 * This is supposed to happen only once.
+	 * Event callback called when the entity leaves the registry: removed, or replaced by another entity with the
+	 * same id. This is supposed to happen only once.
 	 * You should {@link Callback#then(aeonics.util.Functions.BiConsumer)} this event handler to subscribe to events.
 	 * @return the onRemove event handler
 	 */
