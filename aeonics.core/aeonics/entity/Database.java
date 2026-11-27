@@ -540,6 +540,7 @@ public class Database extends Item<Database.Type>
 			if( connection != null )
 			{
 				PooledConnection c = connection.get();
+				if( c == null ) return null;
 				try { c.connection.setAutoCommit(true); }
 				catch(Exception e)
 				{
@@ -567,7 +568,6 @@ public class Database extends Item<Database.Type>
 			public synchronized void reduceBy(int value)
 			{
 				if( value <= 0 ) return;
-				if( value >= size ) value = size - 1;
 				super.reducePermits(value);
 			}
 			public int size() { return size; }
@@ -610,7 +610,7 @@ public class Database extends Item<Database.Type>
 		 * @hidden
 		 */
 		@Internal
-		public void refreshPoolSize()
+		public synchronized void refreshPoolSize()
 		{
 			int value = Math.max(1, size());
 			int size = permits.size();
@@ -626,29 +626,17 @@ public class Database extends Item<Database.Type>
 			{
 				if( value <= 0 ) throw new IllegalArgumentException("Cannot reduce pool size of " + size + " to " + value);
 				
-				permits.size = value;
 				permits.reduceBy(size-value);
+				permits.size = value;
 				
-				// we need to purge some connections
-				int clean = size-value;
-				// first start with idle connections
-				while( clean > 0 && !idle.isEmpty() )
+				// the connections in use give their permit back as usual, so no more than the new size are in use
+				// once they return; the idle connections beyond the new size are closed
+				while( idle.size() > value )
 				{
 					PooledConnection c = idle.poll();
 					if( c == null ) break;
 					try { c.destroy(); } catch(Exception e) { /* silent */ }
-					clean--;
 				}
-				// if we need to purge more, continue active connections
-				while( clean > 0 && !active.isEmpty() )
-				{
-					PooledConnection c = active.poll();
-					if( c == null ) break;
-					clean--;
-				}
-				// maybe we did not clear enough because we did not have enough in the first
-				// place, or because of race condition. Anyway, those would become dormant which 
-				// will not consume much
 			}
 		}
 		
@@ -665,6 +653,28 @@ public class Database extends Item<Database.Type>
 		 * @throws InterruptedException if the operation is interrupted while waiting
 		 */
 		public PooledConnection next(long timeout) throws SQLException, InterruptedException
+		{
+			// a connection found invalid is replaced: each stale idle connection is tried once, then a new one
+			for( int attempt = 0; ; attempt++ )
+			{
+				PooledConnection c = nextCandidate(timeout);
+				boolean valid;
+				try { valid = c.isValid(); }
+				catch(Exception e) { deadConnection(c); throw e; }
+				if( valid ) return c;
+				deadConnection(c);
+				if( attempt >= permits.size() ) throw new SQLException("No valid database connection");
+			}
+		}
+		
+		/**
+		 * Takes a permit and an idle or a new connection, not checked yet
+		 * @param timeout the maximum number of milliseconds to wait for a permit, a negative value means wait forever
+		 * @return the connection, marked in use
+		 * @throws SQLException if no permit is available in time, no connection can be made, or the database is closed
+		 * @throws InterruptedException if the operation is interrupted while waiting
+		 */
+		private PooledConnection nextCandidate(long timeout) throws SQLException, InterruptedException
 		{
 			if( closed ) throw new SQLException("The database is closed");
 			if( timeout > 0 )
@@ -696,22 +706,7 @@ public class Database extends Item<Database.Type>
 				permits.release();
 				throw e;
 			}
-			
-			try
-			{
-				if( c.isValid() )
-					return c;
-				else
-				{
-					deadConnection(c);
-					return next(timeout); // get a new connection
-				}
-			}
-			catch(Exception e)
-			{
-				deadConnection(c);
-				throw e;
-			}
+			return c;
 		}
 		
 		/**

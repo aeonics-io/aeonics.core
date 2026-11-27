@@ -60,13 +60,13 @@ public abstract class Storage extends Item<Storage.Type>
 	 * <li>parent directory '..' are honored</li>
 	 * <li>backslashes '\\' are converted to '/'</li>
 	 * <li>blank or null is converted to ""</li>
-	 * <li>control characters (C0, DEL and C1) are removed</li>
 	 * </ul>
-	 * <p>Control characters are removed before the path is split and resolved, so the rules hold on the result:
-	 * the normalized path never contains an empty, '.' or '..' segment nor any control character.
-	 * A '..' that would climb above the root has nothing to remove and is dropped.</p>
+	 * <p>A path holding a control character (C0, DEL and C1) or a format character (invisible formatting such as
+	 * zero width or direction marks) is refused rather than repaired. The normalized path never contains an empty,
+	 * '.' or '..' segment. A '..' that would climb above the root has nothing to remove and is dropped.</p>
 	 * @param path the requested path
 	 * @return the normalized path
+	 * @throws IllegalArgumentException if the path holds a control or a format character
 	 */
 	public static String normalize(String path)
 	{
@@ -76,8 +76,9 @@ public abstract class Storage extends Item<Storage.Type>
 		for( int i = 0; i < path.length(); i++ )
 		{
 			char c = path.charAt(i);
-			if( c == '\\' ) clean.append('/');
-			else if( !Character.isISOControl(c) ) clean.append(c);
+			if( Character.isISOControl(c) || Character.getType(c) == Character.FORMAT )
+				throw new IllegalArgumentException("Invalid path: control and format characters are not allowed");
+			clean.append(c == '\\' ? '/' : c);
 		}
 		String cleaned = clean.toString();
 		if( cleaned.isBlank() ) return "";
@@ -102,6 +103,7 @@ public abstract class Storage extends Item<Storage.Type>
 	 * @param root the root path to resolve against (will not be normalized)
 	 * @param path the requested path (will be normalized)
 	 * @return the resolved path
+	 * @throws IllegalArgumentException if the path holds a control or a format character
 	 */
 	public static String resolve(String root, String path)
 	{
