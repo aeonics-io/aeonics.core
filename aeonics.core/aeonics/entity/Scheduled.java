@@ -99,6 +99,18 @@ public class Scheduled extends Origin
 		}
 		
 		/**
+		 * Adds a DTSTART line for the current time to the rule parameter when it has none, and returns the rule: the
+		 * parameter alone then holds the whole series, which a restore brings back unchanged
+		 */
+		private String anchor()
+		{
+			String rule = valueOf("rule").asString();
+			String anchored = Cron.anchor(rule, ZonedDateTime.now().withNano(0));
+			if( anchored != null && !anchored.equals(rule) ) parameter("rule", anchored);
+			return anchored;
+		}
+		
+		/**
 		 * Removes the cron from the registry, so that it no longer runs until the next start
 		 */
 		private void withdraw()
@@ -122,7 +134,9 @@ public class Scheduled extends Origin
 			.description("This data origin is triggered automatically at regular interval.")
 			.add(new Parameter("rule")
 				.summary("Recurring rule")
-				.description("The recurrence is defined by an RFC-5545 RRULE. A rule that is not a valid RRULE is refused, and a blank rule means no schedule.")
+				.description("The recurrence is defined by an RFC-5545 RRULE, optionally preceded by a DTSTART line on its own line. "
+					+ "A rule given without a DTSTART starts when it is set: the DTSTART line is then added to it. "
+					+ "A rule that is not a valid RRULE is refused, and a blank rule means no schedule.")
 				.format(Parameter.Format.TEXT)
 				// a rule that throws is a refused value
 				.rule((rule) -> { Cron.check(rule); return true; }))
@@ -131,13 +145,12 @@ public class Scheduled extends Origin
 				((Scheduled.Type)instance).cron = new Cron() { }
 					.template()
 					.create()
-					.task(Task.of(instance.name(), (time) -> { ((Scheduled.Type)instance).runTask(time); }))
-					.start(ZonedDateTime.now().withNano(0));
+					.task(Task.of(instance.name(), (time) -> { ((Scheduled.Type)instance).runTask(time); }));
 				// the cron is registered when the origin starts, not at its creation
 				((Scheduled.Type)instance).withdraw();
 				// the template refuses an invalid rule before this runs: what can still fail here (parameter validation
 				// turned off) is logged, and the origin still starts with no schedule until a valid rule is set
-				try { ((Scheduled.Type)instance).cron.rule(instance.valueOf("rule").asString()); }
+				try { ((Scheduled.Type)instance).cron.rule(((Scheduled.Type)instance).anchor()); }
 				catch(Exception e) { Manager.of(Logger.class).warning(Scheduled.class, e); }
 					
 				if( Manager.of(Lifecycle.class).phase() == Lifecycle.Phase.RUN && !Snapshot.isRestoring() )
@@ -147,7 +160,7 @@ public class Scheduled extends Origin
 			{
 				if( data.get("parameters").containsKey("rule") )
 				{
-					((Scheduled.Type)instance).cron.rule(instance.valueOf("rule").asString());
+					((Scheduled.Type)instance).cron.rule(((Scheduled.Type)instance).anchor());
 					// a started origin registers its cron again, in case the scheduler unregistered it
 					if( Manager.of(Lifecycle.class).phase() == Lifecycle.Phase.RUN && ((Scheduled.Type)instance).started() )
 						((Scheduled.Type)instance).start();
