@@ -79,7 +79,7 @@ public class Relationship implements Documented
 	/**
 	 * The target entity category to relate to
 	 */
-	private String category = null;
+	private String category = "";
 	/**
 	 * Returns the target entity category to relate to
 	 * @return the target entity type to relate to
@@ -180,7 +180,7 @@ public class Relationship implements Documented
 			.put("min", min())
 			.put("max", max())
 			.put("ordered", ordered())
-			.put("category", StringUtils.toLowerCase(category()))
+			.put("category", category())
 			.put("parameters", p);
 	}
 }

@@ -472,7 +472,7 @@ public class Entity implements Exportable, Snapshotable
 	{
 		Tuple<List<Data>, Relationship> r = relationships.get(relationship);
 		if( r == null ) throw new IllegalArgumentException("Invalid relationship name");
-		return addRelation(relationship, Registry.of(StringUtils.toLowerCase(r.b.category())).get(entity), null);
+		return addRelation(relationship, Registry.of(r.b.category()).get(entity), null);
 	}
 	
 	/**
