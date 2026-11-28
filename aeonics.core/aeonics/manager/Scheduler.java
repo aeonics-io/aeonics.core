@@ -400,7 +400,8 @@ public abstract class Scheduler extends Manager.Type
 	 * last day of that month instead of skipping the period, and a negative BYMONTHDAY counts from the end of the
 	 * month. BYSECOND=60 is taken as 59.</p>
 	 * <p>BYSETPOS, BYWEEKNO and BYYEARDAY are refused as unsupported. The series ends at the end of the year 9999,
-	 * the last year a date of the RFC can name.</p>
+	 * the last year a date of the RFC can name, or when the periods of 100 years in a row hold no occurrence: a rule
+	 * that can never match ends instead of scanning the calendar.</p>
 	 * @hidden
 	 */
 	@Internal
@@ -766,17 +767,22 @@ public abstract class Scheduler extends Manager.Type
 		/**
 		 * Adds to the queue the occurrences of the first period, from the specified one, that holds at least one
 		 * occurrence at or after DTSTART.
-		 * @return the index of the period after it, or -1 once the series is past the year 9999
+		 * @return the index of the period after it, or -1 once the series is past the year 9999 or the periods
+		 * starting within 100 years of the specified one hold no occurrence
 		 */
 		private long expand(long period, Deque<ZonedDateTime> queue)
 		{
 			TreeSet<ZonedDateTime> found = new TreeSet<ZonedDateTime>();
+			// not armed on the first period, which DTSTART may leave empty although the rule matches
+			ZonedDateTime horizon = null;
 			while( found.isEmpty() )
 			{
 				if( freq.compareTo(Freq.DAILY) < 0 )
 				{
 					ZonedDateTime start = dtstart.plusSeconds(period * step());
 					if( start.getYear() > 9999 ) return -1;
+					if( horizon == null ) { if( period > 0 ) horizon = start.plusYears(100); }
+					else if( start.isAfter(horizon) ) return -1;
 					
 					// skip the periods of a day that the limiting parts exclude, then those starting at an excluded time of day
 					if( !dayMatches(start.toLocalDate()) )
@@ -798,9 +804,12 @@ public abstract class Scheduler extends Manager.Type
 				}
 				else
 				{
-					List<LocalDate> days = days(period);
-					if( days == null ) return -1;
-					for( LocalDate day : days )
+					LocalDate start = periodStart(period);
+					if( start == null ) return -1;
+					if( horizon == null ) { if( period > 0 ) horizon = start.plusYears(100).atStartOfDay(dtstart.getZone()); }
+					else if( start.atStartOfDay(dtstart.getZone()).isAfter(horizon) ) return -1;
+					
+					for( LocalDate day : days(start) )
 						for( LocalTime time : times() )
 						{
 							// in a DST overlap, the earlier offset, except for DTSTART itself
@@ -817,46 +826,63 @@ public abstract class Scheduler extends Manager.Type
 		}
 		
 		/**
-		 * The days of a daily or longer period, or null once the period is past the year 9999
+		 * The first day of a daily or longer period, or null once the period is past the year 9999
 		 */
-		private List<LocalDate> days(long period)
+		private LocalDate periodStart(long period)
+		{
+			LocalDate first = dtstart.toLocalDate();
+			LocalDate start;
+			switch(freq)
+			{
+				case DAILY: start = first.plusDays(period * interval); break;
+				case WEEKLY: start = weekStart(first).plusWeeks(period * interval); break;
+				case MONTHLY: start = YearMonth.from(first).plusMonths(period * interval).atDay(1); break;
+				default:
+					// checked before it is built: a long interval goes past the range of a date
+					long year = first.getYear() + period * interval;
+					if( year > 9999 ) return null;
+					start = LocalDate.of((int) year, 1, 1);
+					break;
+			}
+			return start.getYear() > 9999 ? null : start;
+		}
+		
+		/**
+		 * The days of a daily or longer period
+		 * @param start the first day of the period
+		 */
+		private List<LocalDate> days(LocalDate start)
 		{
 			LocalDate first = dtstart.toLocalDate();
 			List<LocalDate> days = new ArrayList<LocalDate>();
 			switch(freq)
 			{
 				case DAILY:
-					LocalDate day = first.plusDays(period * interval);
-					if( day.getYear() > 9999 ) return null;
-					if( dayMatches(day) ) days.add(day);
+					if( dayMatches(start) ) days.add(start);
 					break;
 				case WEEKLY:
-					LocalDate week = weekStart(first).plusWeeks(period * interval);
-					if( week.getYear() > 9999 ) return null;
 					for( int i = 0; i < 7; i++ )
 					{
-						LocalDate d = week.plusDays(i);
+						LocalDate d = start.plusDays(i);
 						boolean weekday = byDay == null ? d.getDayOfWeek() == first.getDayOfWeek() : byDay.stream().anyMatch(w -> w[1] == d.getDayOfWeek().getValue());
 						if( weekday && (byMonth == null || contains(byMonth, d.getMonthValue())) ) days.add(d);
 					}
 					break;
 				case MONTHLY:
-					YearMonth month = YearMonth.from(first).plusMonths(period * interval);
-					if( month.getYear() > 9999 ) return null;
+					YearMonth month = YearMonth.from(start);
 					if( byMonth == null || contains(byMonth, month.getMonthValue()) ) days.addAll(monthDays(month, null));
 					break;
 				default:
-					long year = first.getYear() + period * interval;
-					if( year > 9999 ) return null;
+					int year = start.getYear();
 					if( byMonth == null && byDay != null )
 					{
 						// the BYDAY ordinals count within the year
-						List<LocalDate> weekdays = weekdays(allDays(LocalDate.of((int) year, 1, 1), LocalDate.of((int) year, 12, 31)));
+						List<LocalDate> weekdays = weekdays(allDays(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)));
 						if( byMonthDay == null ) days.addAll(weekdays);
-						else for( int m = 1; m <= 12; m++ ) days.addAll(monthDays(YearMonth.of((int) year, m), weekdays));
+						else for( int m = 1; m <= 12; m++ ) days.addAll(monthDays(YearMonth.of(year, m), weekdays));
 					}
-					else if( byMonth == null && byMonthDay == null ) days.addAll(monthDays(YearMonth.of((int) year, first.getMonthValue()), null));
-					else for( int m : byMonth != null ? byMonth : new int[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 } ) days.addAll(monthDays(YearMonth.of((int) year, m), null));
+					else if( byMonth == null && byMonthDay == null ) days.addAll(monthDays(YearMonth.of(year, first.getMonthValue()), null));
+					else for( int m : byMonth != null ? byMonth : new int[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 } ) days.addAll(monthDays(YearMonth.of(year, m), null));
 					break;
 			}
 			return days;
