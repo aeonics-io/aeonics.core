@@ -1,22 +1,33 @@
 package aeonics.manager;
 
+import java.time.DateTimeException;
 import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.zone.ZoneOffsetTransition;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.Arrays;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
-import java.util.LinkedHashSet;
-import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.TimeZone;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-import aeonics.data.Data;
 import aeonics.entity.Entity;
 import aeonics.entity.Registry;
 import aeonics.template.Item;
@@ -68,7 +79,7 @@ public abstract class Scheduler extends Manager.Type
 	public static Scheduler get() { return Manager.of(Scheduler.class); }
 	
 	/**
-	 * A task that should be executed at regular interval. The recurrence is defined by a RFC-5545 compliant "RRULE" and "DTSART".
+	 * A task that should be executed at regular interval. The recurrence is defined by a RFC-5545 compliant "RRULE" and "DTSTART".
 	 */
 	public abstract static class Cron extends Item<Cron.Type>
 	{
@@ -303,6 +314,7 @@ public abstract class Scheduler extends Manager.Type
 	 * @param step the time interval
 	 * @param unit the time unit
 	 * @return the cron task
+	 * @throws IllegalArgumentException if the step is less than 1 or is not a whole number of seconds, or the unit is ERAS or FOREVER
 	 */
 	public Scheduler.Cron.Type every(Consumer<ZonedDateTime> task, long step, final ChronoUnit unit)
 	{
@@ -311,75 +323,54 @@ public abstract class Scheduler extends Manager.Type
 	
 	/**
 	 * Schedules a task to run at a specified time interval starting a the specified moment.
+	 * <p>A step of seconds to half days is elapsed time, a half day being 12 hours. A step of days and longer follows
+	 * the calendar in the zone of the start: a day may last 23 or 25 hours across a DST change, and a day that a month
+	 * does not have is the last day of that month.</p>
 	 * @param task the task to run, it will receive the current time when called
 	 * @param step the time interval
 	 * @param unit the time unit
 	 * @param from the starting point in time
 	 * @return the cron task
+	 * @throws IllegalArgumentException if the step is less than 1 or is not a whole number of seconds, or the unit is ERAS or FOREVER
 	 */
 	public Scheduler.Cron.Type every(Consumer<ZonedDateTime> task, long step, final ChronoUnit unit, ZonedDateTime from)
 	{
-		final String rrule;
-		long interval = step;
-		String freq = "";
-		switch(unit)
+		if( step < 1 ) throw new IllegalArgumentException("The step must not be less than 1");
+		
+		final RRULE.Freq freq;
+		final long interval;
+		try
 		{
-			case NANOS: 
-				interval /= 1000;
-				// fallthrough
-			case MICROS: 
-				interval /= 1000;
-				// fallthrough
-			case MILLIS:
-				interval /= 1000;
-				// fallthrough
-			case SECONDS:
-				freq = RRULE.Freq.SECONDLY.toString();
-				break;
-			case MINUTES:
-				freq = RRULE.Freq.MINUTELY.toString();
-				break;
-			case HOURS:
-				freq = RRULE.Freq.HOURLY.toString();
-				break;
-			case HALF_DAYS:
-				interval /= 2;
-				// fallthrough
-			case DAYS:
-				freq = RRULE.Freq.DAILY.toString();
-				break;
-			case WEEKS:
-				freq = RRULE.Freq.WEEKLY.toString();
-				break;
-			case MONTHS:
-				freq = RRULE.Freq.MONTHLY.toString();
-				break;
-			case FOREVER:
-				interval *= 1000;
-				// fallthrough
-			case ERAS:
-				interval *= 1000;
-				// fallthrough
-			case MILLENNIA:
-				interval *= 10;
-				// fallthrough
-			case CENTURIES:
-				interval *= 10;
-				// fallthrough
-			case DECADES:
-				interval *= 10;
-				// fallthrough
-			case YEARS:
-				freq = RRULE.Freq.YEARLY.toString();
-				break;
-			default: throw new IllegalArgumentException("Invalid time unit in RRULE");
+			switch(unit)
+			{
+				case NANOS:
+				case MICROS:
+				case MILLIS:
+				case SECONDS:
+					Duration d = unit.getDuration().multipliedBy(step);
+					if( d.getNano() != 0 ) throw new IllegalArgumentException("The step must be a whole number of seconds");
+					freq = RRULE.Freq.SECONDLY; interval = d.getSeconds(); break;
+				case MINUTES: freq = RRULE.Freq.MINUTELY; interval = step; break;
+				case HOURS: freq = RRULE.Freq.HOURLY; interval = step; break;
+				case HALF_DAYS: freq = RRULE.Freq.HOURLY; interval = Math.multiplyExact(step, 12); break;
+				case DAYS: freq = RRULE.Freq.DAILY; interval = step; break;
+				case WEEKS: freq = RRULE.Freq.WEEKLY; interval = step; break;
+				case MONTHS: freq = RRULE.Freq.MONTHLY; interval = step; break;
+				case YEARS: freq = RRULE.Freq.YEARLY; interval = step; break;
+				case DECADES: freq = RRULE.Freq.YEARLY; interval = Math.multiplyExact(step, 10); break;
+				case CENTURIES: freq = RRULE.Freq.YEARLY; interval = Math.multiplyExact(step, 100); break;
+				case MILLENNIA: freq = RRULE.Freq.YEARLY; interval = Math.multiplyExact(step, 1000); break;
+				default: throw new IllegalArgumentException("Unsupported time unit " + unit);
+			}
 		}
-		rrule = "RRULE:FREQ=" + freq + ";INTERVAL=" + interval;
+		catch(ArithmeticException e) { throw new IllegalArgumentException("The step is too large"); }
+		if( interval > Integer.MAX_VALUE ) throw new IllegalArgumentException("The step is too large");
+		final String rrule = "RRULE:FREQ=" + freq + ";INTERVAL=" + interval;
 		
 		Scheduler.Cron.Type c = new Scheduler.Cron() {}
 			.template()
 			.summary("Runs a task at regular interval")
-			.description("This task runs every " + step + " " + unit.toString() + " starting from " + (from == null ? ZonedDateTime.now().withNano(0) : from))
+			.description("This task runs every " + step + " " + StringUtils.toLowerCase(unit.toString()) + " starting from " + (from == null ? ZonedDateTime.now().withNano(0) : from))
 			.create()
 			.task(task)
 			.start(from == null ? ZonedDateTime.now().withNano(0) : from)
@@ -398,718 +389,559 @@ public abstract class Scheduler extends Manager.Type
 	public abstract void refresh();
 	
 	/**
-	 * RRULE parser and iterator
+	 * RRULE parser and iterator, after the "RRULE" component of RFC-5545.
+	 * <p>The series is anchored to DTSTART: period k starts at DTSTART plus k times INTERVAL units, and each period
+	 * expands into its occurrences through the BYxxx parts (or the DTSTART fields they leave out). Only occurrences at
+	 * or after DTSTART belong to the series; COUNT counts them from DTSTART and UNTIL is inclusive.</p>
+	 * <p>Daily and longer periods are computed in local time in the DTSTART zone: a local time that does not exist
+	 * (DST gap) is taken with the offset before the gap, and only on that day. Secondly, minutely and hourly periods
+	 * are elapsed time.</p>
+	 * <p>A day that does not exist in a month (the 31st, Feb 29, a BYMONTHDAY beyond the month length) clamps to the
+	 * last day of that month instead of skipping the period, and a negative BYMONTHDAY counts from the end of the
+	 * month. BYSECOND=60 is taken as 59.</p>
+	 * <p>BYSETPOS, BYWEEKNO and BYYEARDAY are refused as unsupported. The series ends at the end of the year 9999,
+	 * the last year a date of the RFC can name.</p>
 	 * @hidden
 	 */
 	@Internal
 	public static class RRULE
 	{
-		// TODO : support negative BYMONTHDAY that indicate the number of days starting from the end of the month.
+		private enum Freq { SECONDLY, MINUTELY, HOURLY, DAILY, WEEKLY, MONTHLY, YEARLY }
 		
-		private enum Part
-		{ 
-			FREQ("FREQ"), UNTIL("UNTIL"), COUNT("COUNT"), INTERVAL("INTERVAL"), BYSECOND("BYSECOND"), BYMINUTE("BYMINUTE"), BYHOUR("BYHOUR"), 
-			BYDAY("BYDAY"), BYMONTHDAY("BYMONTHDAY"), BYYEARDAY("BYYEARDAY"), BYWEEKNO("BYWEEKNO"), BYMONTH("BYMONTH"), BYSETPOS("BYSETPOS"), 
-			WKST("WKST");
-			private String name;
-			Part(String name) { this.name = name; }
-			@Override
-			public String toString() { return name; }
-		}
-		
-		private enum Freq
-		{
-			SECONDLY("SECONDLY"), MINUTELY("MINUTELY"), HOURLY("HOURLY"), DAILY("DAILY"), WEEKLY("WEEKLY"), MONTHLY("MONTHLY"), YEARLY("YEARLY");
-			private String name;
-			Freq(String name) { this.name = name; }
-			@Override
-			public String toString() { return name; }
-		}
-		
-		private enum Weekday
-		{
-			SU("SU"), MO("MO"), TU("TU"), WE("WE"), TH("TH"), FR("FR"), SA("SA");
-			private String name;
-			Weekday(String name) { this.name = name; }
-			@Override
-			public String toString() { return name; }
-		}
-		
-		private static Map<Weekday, Integer> weekDayMap = new EnumMap<Weekday, Integer>(Weekday.class);
+		private static final ZoneId UTC = ZoneId.of("UTC");
+		private static final Pattern DATE = Pattern.compile("([0-9]{4})([0-9]{2})([0-9]{2})(?:[Tt]([0-9]{2})([0-9]{2})([0-9]{2})([Zz])?)?");
+		private static final Pattern WEEKDAY = Pattern.compile("([+-]?[0-9]{1,2})?(SU|MO|TU|WE|TH|FR|SA)");
+		private static final Map<String, DayOfWeek> WEEKDAYS = new HashMap<String, DayOfWeek>();
 		static
 		{
-			weekDayMap.put(Weekday.SU, DayOfWeek.SUNDAY.getValue());
-			weekDayMap.put(Weekday.MO, DayOfWeek.MONDAY.getValue());
-			weekDayMap.put(Weekday.TU, DayOfWeek.TUESDAY.getValue());
-			weekDayMap.put(Weekday.WE, DayOfWeek.WEDNESDAY.getValue());
-			weekDayMap.put(Weekday.TH, DayOfWeek.THURSDAY.getValue());
-			weekDayMap.put(Weekday.FR, DayOfWeek.FRIDAY.getValue());
-			weekDayMap.put(Weekday.SA, DayOfWeek.SATURDAY.getValue());
+			WEEKDAYS.put("SU", DayOfWeek.SUNDAY);
+			WEEKDAYS.put("MO", DayOfWeek.MONDAY);
+			WEEKDAYS.put("TU", DayOfWeek.TUESDAY);
+			WEEKDAYS.put("WE", DayOfWeek.WEDNESDAY);
+			WEEKDAYS.put("TH", DayOfWeek.THURSDAY);
+			WEEKDAYS.put("FR", DayOfWeek.FRIDAY);
+			WEEKDAYS.put("SA", DayOfWeek.SATURDAY);
 		}
 		
-		private static Map<Part, Boolean> allowsMultipleValues = new EnumMap<Part, Boolean>(Part.class);
-		static
-		{
-			allowsMultipleValues.put(Part.FREQ, false);
-			allowsMultipleValues.put(Part.UNTIL, false);
-			allowsMultipleValues.put(Part.COUNT, false);
-			allowsMultipleValues.put(Part.INTERVAL, false);
-			allowsMultipleValues.put(Part.BYSECOND, true);
-			allowsMultipleValues.put(Part.BYMINUTE, true);
-			allowsMultipleValues.put(Part.BYHOUR, true);
-			allowsMultipleValues.put(Part.BYDAY, true);
-			allowsMultipleValues.put(Part.BYMONTHDAY, true);
-			allowsMultipleValues.put(Part.BYYEARDAY, true);
-			allowsMultipleValues.put(Part.BYWEEKNO, true);
-			allowsMultipleValues.put(Part.BYMONTH, true);
-			allowsMultipleValues.put(Part.BYSETPOS, true);
-			allowsMultipleValues.put(Part.WKST, false);
-		}
-		
-		public RRULE(final String rrule, final ZonedDateTime dtstart)
-		{
-			parse(rrule.toUpperCase());
-			
-			if( freq == null ) throw new IllegalArgumentException("FREQ is required");
-			if( interval <= 0 ) throw new IllegalArgumentException("INTERVAL must not be less than 1");
-			if( freq != Freq.YEARLY && definition.containsKey("BYWEEKNO") ) throw new IllegalArgumentException("BYWEEKNO is only valid when FREQ=YEARLY");
-			if( freq == Freq.DAILY && definition.containsKey("BYYEARDAY") ) throw new IllegalArgumentException("BYYEARDAY is not valid when FREQ=DAILY");
-			if( freq == Freq.WEEKLY && definition.containsKey("BYYEARDAY") ) throw new IllegalArgumentException("BYYEARDAY is not valid when FREQ=WEEKLY");
-			if( freq == Freq.MONTHLY && definition.containsKey("BYYEARDAY") ) throw new IllegalArgumentException("BYYEARDAY is not valid when FREQ=MONTHLY");
-			if( freq == Freq.WEEKLY && definition.containsKey("BYMONTHDAY") ) throw new IllegalArgumentException("BYMONTHDAY is not valid when FREQ=WEEKLY");
-			
-			if( definition.containsKey("BYSETPOS") && !definition.containsKey("BYSECOND") && !definition.containsKey("BYMINUTE") 
-					&& !definition.containsKey("BYHOUR") && !definition.containsKey("BYDAY") && !definition.containsKey("BYMONTHDAY") 
-					&& !definition.containsKey("BYYEARDAY") && !definition.containsKey("BYWEEKNO") && !definition.containsKey("BYMONTH") ) 
-				throw new IllegalArgumentException("BYSETPOS is only valid when another BYxxx part is set");
-			
-			this.referenceStart = dtstart;
-			
-			// check legal but unsupported cases
-			if( definition.containsKey("BYSETPOS") ) throw new UnsupportedOperationException("BYSETPOS is not supported");
-			if( definition.containsKey("BYWEEKNO") ) throw new UnsupportedOperationException("BYWEEKNO is not supported");
-			if( definition.containsKey("BYYEARDAY") ) throw new UnsupportedOperationException("BYYEARDAY is not supported");
-		}
+		private final ZonedDateTime dtstart;
+		private final Set<String> parts = new HashSet<String>();
 		
 		private Freq freq = null;
+		private int interval = 1;
 		private int count = -1;
 		private ZonedDateTime until = null;
-		private int interval = 1;
+		private DayOfWeek wkst = DayOfWeek.MONDAY;
+		private int[] bySecond = null;
+		private int[] byMinute = null;
+		private int[] byHour = null;
+		private int[] byMonthDay = null;
+		private int[] byMonth = null;
+		/** each entry is { ordinal, day of week }, the ordinal being 0 for every such weekday */
+		private List<int[]> byDay = null;
+		/** the seconds of the day a secondly, minutely or hourly period may start at, null when the time of day is not limited */
+		private int[] allowed = null;
+		/** whether some allowed second of the day is reachable from a period starting at a second of the day, by residue modulo gcd(step, 86400) */
+		private boolean[] reachable = null;
 		
-		private ZonedDateTime referenceStart = null;
-		private Data definition = Data.map();
-		
-		private void parse(String source)
+		/**
+		 * Parses and checks a rule.
+		 * @param rrule the rule, with or without the "RRULE:" prefix, case-insensitive
+		 * @param dtstart the start of the series; it may be null to only check the rule, a local UNTIL is then read in UTC
+		 * @throws IllegalArgumentException if the rule does not follow the grammar
+		 * @throws UnsupportedOperationException if the rule is legal but uses an unsupported part
+		 */
+		public RRULE(final String rrule, final ZonedDateTime dtstart)
 		{
-			String key = null;
-			List<String> values = new LinkedList<String>();
+			this.dtstart = dtstart == null ? null : dtstart.withNano(0);
+			String until = parse(rrule == null ? "" : rrule);
 			
-			if( source.startsWith("RRULE:") ) source = source.substring(6);
+			if( freq == null ) throw new IllegalArgumentException("FREQ is required");
+			if( parts.contains("COUNT") && parts.contains("UNTIL") ) throw new IllegalArgumentException("COUNT and UNTIL must not be used in conjunction");
+			if( freq != Freq.YEARLY && parts.contains("BYWEEKNO") ) throw new IllegalArgumentException("BYWEEKNO is only valid when FREQ=YEARLY");
+			if( (freq == Freq.DAILY || freq == Freq.WEEKLY || freq == Freq.MONTHLY) && parts.contains("BYYEARDAY") ) throw new IllegalArgumentException("BYYEARDAY is not valid when FREQ=" + freq);
+			if( freq == Freq.WEEKLY && parts.contains("BYMONTHDAY") ) throw new IllegalArgumentException("BYMONTHDAY is not valid when FREQ=WEEKLY");
+			if( freq != Freq.MONTHLY && freq != Freq.YEARLY && byDay != null && byDay.stream().anyMatch(d -> d[0] != 0) )
+				throw new IllegalArgumentException("BYDAY with an ordinal is only valid when FREQ=MONTHLY or FREQ=YEARLY");
+			if( parts.contains("BYSETPOS") && parts.stream().noneMatch(p -> p.startsWith("BY") && !p.equals("BYSETPOS")) )
+				throw new IllegalArgumentException("BYSETPOS is only valid when another BYxxx part is set");
 			
-			for( int i = 0, mark = 0; i < source.length(); i++ )
+			if( until != null )
 			{
-				char b = source.charAt(i);
-				if( b == ';' || i == source.length()-1 )
-				{
-					if( key == null ) continue; // ignore empty parts
-					if( i >= source.length()-1 ) values.add(source.substring(mark));
-					else values.add(source.substring(mark, i));
-					mark = i+1;
-					
-					addPart(key, values);
-					
-					key = null;
-					values = new LinkedList<String>();
-				}
-				else if( b == '=' )
-				{
-					key = source.substring(mark, i);
-					mark = i+1;
-				}
-				else if( b == ',' )
-				{
-					values.add(source.substring(mark, i));
-					mark = i+1;
-				}
+				this.until = parseDate(until);
+				// a date-only UNTIL is the whole day, inclusive
+				Matcher m = DATE.matcher(until.substring(until.indexOf(':') + 1));
+				if( m.matches() && m.group(4) == null )
+					this.until = this.until.toLocalDate().plusDays(1).atStartOfDay(this.until.getZone()).minusNanos(1);
 			}
+			
+			if( freq.compareTo(Freq.DAILY) < 0 ) limitTimeOfDay();
+			
+			// legal but unsupported
+			if( parts.contains("BYSETPOS") ) throw new UnsupportedOperationException("BYSETPOS is not supported");
+			if( parts.contains("BYWEEKNO") ) throw new UnsupportedOperationException("BYWEEKNO is not supported");
+			if( parts.contains("BYYEARDAY") ) throw new UnsupportedOperationException("BYYEARDAY is not supported");
 		}
 		
-		private void addPart(String key, List<String> values)
+		/**
+		 * Computes the seconds of the day a secondly, minutely or hourly period may start at, when BYHOUR, or BYMINUTE
+		 * (secondly and minutely), or BYSECOND (secondly) limit them
+		 */
+		private void limitTimeOfDay()
 		{
-			if( definition.containsKey(key) ) throw new IllegalArgumentException(key + " must not occur more than once");
-			if( values.isEmpty() ) throw new IllegalArgumentException(key + " value must not be empty");
+			int[] seconds = freq == Freq.SECONDLY ? bySecond : null;
+			int[] minutes = freq != Freq.HOURLY ? byMinute : null;
+			if( byHour == null && minutes == null && seconds == null ) return;
 			
-			switch(Part.valueOf(key))
-			{
-				case FREQ:
-					freq = Freq.valueOf(values.get(0));
-					break;
-				case INTERVAL:
-					interval = Integer.parseInt(values.get(0));
-					break;
-				case UNTIL:
-					if( definition.containsKey(Part.COUNT.toString()) ) throw new IllegalArgumentException("UNTIL cannot be use in conjunction with COUNT");
-					until = parseDate(values.get(0));
-					break;
-				case COUNT:
-					if( definition.containsKey(Part.UNTIL.toString()) ) throw new IllegalArgumentException("COUNT cannot be use in conjunction with UNTIL");
-					count = Integer.parseInt(values.get(0));
-					break;
-				default:
-					break;
-			}
+			TreeSet<Integer> values = new TreeSet<Integer>();
+			for( int hour = 0; hour < 24; hour++ )
+				for( int minute = 0; minute < 60; minute++ )
+					for( int second = 0; second < 60; second++ )
+						if( (byHour == null || contains(byHour, hour)) && (minutes == null || contains(minutes, minute))
+							&& (seconds == null || contains(seconds, second) || (second == 59 && contains(seconds, 60))) )
+							values.add(hour * 3600 + minute * 60 + second);
+			allowed = values.stream().mapToInt(Integer::intValue).toArray();
 			
-			if( !Boolean.TRUE.equals(allowsMultipleValues.get(Part.valueOf(key))) )
+			int g = (int) gcd(step(), 86400);
+			reachable = new boolean[g];
+			for( int a : allowed ) reachable[a % g] = true;
+		}
+		
+		private static long gcd(long a, long b)
+		{
+			while( b != 0 ) { long t = a % b; a = b; b = t; }
+			return a;
+		}
+		
+		/** the inverse of a modulo m, a and m being coprime */
+		private static long inverse(long a, long m)
+		{
+			long t = 0, nt = 1, r = m, nr = a % m;
+			while( nr != 0 )
 			{
-				if( values.size() > 1 ) throw new IllegalArgumentException(key + " accepts only one value");
-				definition.put(key, values.get(0));
+				long q = r / nr, x;
+				x = t - q * nt; t = nt; nt = x;
+				x = r - q * nr; r = nr; nr = x;
 			}
-			else
+			return Math.floorMod(t, m);
+		}
+		
+		/**
+		 * The index of the next secondly, minutely or hourly period, after the specified one, that may start at an
+		 * allowed second of the day. The offset of the zone is assumed constant up to its next change: the search
+		 * then never goes past that change, so that the shifted grid is searched again from there.
+		 * @return the period index, or -1 if no period can ever start at an allowed second of the day
+		 */
+		private long nextAllowed(long period, ZonedDateTime start)
+		{
+			long step = step();
+			long t = start.toLocalTime().toSecondOfDay();
+			long g = reachable.length;
+			long target = -1;
+			if( reachable[(int) (t % g)] )
 			{
-				if( key.equals("BYSECOND") || key.equals("BYMINUTE") || key.equals("BYHOUR") || key.equals("BYMONTH") )
+				// t + j * step = a (mod 86400): j = (a - t) / g * inverse(step / g) (mod 86400 / g)
+				long m = 86400 / g;
+				long inv = inverse((step / g) % m, m);
+				long best = Long.MAX_VALUE;
+				for( int a : allowed )
 				{
-					values.sort((a, b) ->
-					{
-						Integer ia = Integer.parseInt(a);
-						Integer ib = Integer.parseInt(b);
-						return ia.compareTo(ib);
-					});
+					if( Math.floorMod(a - t, g) != 0 ) continue;
+					long j = Math.floorMod((a - t) / g * inv, m);
+					if( j == 0 ) j = m;
+					best = Math.min(best, j);
 				}
+				target = period + best;
+			}
+			
+			ZoneOffsetTransition change = start.getZone().getRules().nextTransition(start.toInstant());
+			if( change != null )
+			{
+				long seconds = Duration.between(dtstart.toInstant(), change.getInstant()).getSeconds();
+				long after = Math.max(period + 1, (seconds + step - 1) / step);
+				if( target < 0 || after < target ) target = after;
+			}
+			return target;
+		}
+		
+		/**
+		 * Reads the rule parts, and returns the raw UNTIL value (or null) to read once the whole rule is known
+		 */
+		private String parse(String source)
+		{
+			if( source.regionMatches(true, 0, "RRULE:", 0, 6) ) source = source.substring(6);
+			if( source.isEmpty() ) return null;
+			
+			String until = null;
+			for( String part : source.split(";", -1) )
+			{
+				if( part.isEmpty() ) throw new IllegalArgumentException("A rule part must not be empty");
+				int eq = part.indexOf('=');
+				if( eq <= 0 ) throw new IllegalArgumentException("Invalid rule part " + part);
+				String name = part.substring(0, eq).toUpperCase(Locale.ROOT);
+				String value = part.substring(eq + 1);
+				if( value.isEmpty() ) throw new IllegalArgumentException(name + " value must not be empty");
+				if( !parts.add(name) ) throw new IllegalArgumentException(name + " must not occur more than once");
 				
-				// remove duplicates
-				values = new ArrayList<String>(new LinkedHashSet<String>(values));
-							
-				definition.put(key, values);
+				switch(name)
+				{
+					case "FREQ":
+						try { freq = Freq.valueOf(value.toUpperCase(Locale.ROOT)); }
+						catch(IllegalArgumentException e) { throw new IllegalArgumentException("Invalid FREQ " + value); }
+						break;
+					case "INTERVAL":
+						interval = integer(name, value);
+						if( interval < 1 ) throw new IllegalArgumentException("INTERVAL must not be less than 1");
+						break;
+					case "COUNT": count = integer(name, value); break;
+					case "UNTIL": until = value; break;
+					case "BYSECOND": bySecond = numbers(name, value, 0, 60, false); break;
+					case "BYMINUTE": byMinute = numbers(name, value, 0, 59, false); break;
+					case "BYHOUR": byHour = numbers(name, value, 0, 23, false); break;
+					case "BYMONTHDAY": byMonthDay = numbers(name, value, 1, 31, true); break;
+					case "BYMONTH": byMonth = numbers(name, value, 1, 12, false); break;
+					case "BYYEARDAY": numbers(name, value, 1, 366, true); break;
+					case "BYWEEKNO": numbers(name, value, 1, 53, true); break;
+					case "BYSETPOS": numbers(name, value, 1, 366, true); break;
+					case "BYDAY":
+						byDay = new ArrayList<int[]>();
+						for( String one : value.toUpperCase(Locale.ROOT).split(",", -1) )
+						{
+							Matcher m = WEEKDAY.matcher(one);
+							if( !m.matches() ) throw new IllegalArgumentException("Invalid BYDAY value " + one);
+							int ordinal = m.group(1) == null ? 0 : Integer.parseInt(m.group(1));
+							if( m.group(1) != null && (ordinal == 0 || Math.abs(ordinal) > 53) ) throw new IllegalArgumentException("Invalid BYDAY value " + one);
+							byDay.add(new int[] { ordinal, WEEKDAYS.get(m.group(2)).getValue() });
+						}
+						break;
+					case "WKST":
+						wkst = WEEKDAYS.get(value.toUpperCase(Locale.ROOT));
+						if( wkst == null ) throw new IllegalArgumentException("Invalid WKST " + value);
+						break;
+					default: throw new IllegalArgumentException("Unknown rule part " + name);
+				}
 			}
+			return until;
 		}
 		
+		private static int integer(String name, String value)
+		{
+			if( !value.matches("[0-9]{1,10}") || Long.parseLong(value) > Integer.MAX_VALUE ) throw new IllegalArgumentException(name + " must be a non-negative integer");
+			return Integer.parseInt(value);
+		}
+		
+		/**
+		 * Reads a list of numbers in [min, max], or in [-max, -min] as well when signed, sorted without duplicates
+		 */
+		private static int[] numbers(String name, String value, int min, int max, boolean signed)
+		{
+			TreeSet<Integer> values = new TreeSet<Integer>();
+			for( String one : value.split(",", -1) )
+			{
+				if( !one.matches(signed ? "[+-]?[0-9]{1,3}" : "[0-9]{1,3}") ) throw new IllegalArgumentException("Invalid " + name + " value " + one);
+				int v = Integer.parseInt(one);
+				if( Math.abs(v) < min || Math.abs(v) > max ) throw new IllegalArgumentException("Invalid " + name + " value " + one);
+				values.add(v);
+			}
+			return values.stream().mapToInt(Integer::intValue).toArray();
+		}
+		
+		/**
+		 * Reads a date or date-time value: "YYYYMMDD", "YYYYMMDDTHHMMSS" or "YYYYMMDDTHHMMSSZ", optionally prefixed
+		 * by "TZID=zone:". A value without a zone is read in the DTSTART zone (UTC when there is none), a value
+		 * ending with Z in UTC.
+		 * @param date the value
+		 * @return the date at the start of the day, or the date-time
+		 * @throws IllegalArgumentException if the value is malformed or is not a valid date
+		 */
 		public ZonedDateTime parseDate(String date)
 		{
-			int year = -1;
-			int month = -1;
-			int day = -1;
-			int hour = 0;
-			int minute = 0;
-			int second = 0;
-			ZoneId zone = TimeZone.getDefault().toZoneId();
-			
-			if( date.startsWith("TZID=") )
+			ZoneId zone = dtstart == null ? UTC : dtstart.getZone();
+			String value = date;
+			boolean tzid = value.regionMatches(true, 0, "TZID=", 0, 5);
+			if( tzid )
 			{
-				int colon = date.indexOf(':');
-				zone = ZoneId.of(date.substring(5, colon));
-				date = date.substring(colon+1);
+				int colon = value.indexOf(':');
+				if( colon < 0 ) throw new IllegalArgumentException("Invalid date " + date);
+				try { zone = ZoneId.of(value.substring(5, colon)); }
+				catch(DateTimeException e) { throw new IllegalArgumentException("Invalid time zone in date " + date); }
+				value = value.substring(colon + 1);
 			}
 			
-			year = Integer.parseInt(date.substring(0, 4));
-			month = Integer.parseInt(date.substring(4, 6));
-			day = Integer.parseInt(date.substring(6, 8));
+			Matcher m = DATE.matcher(value);
+			if( !m.matches() || (tzid && m.group(7) != null) ) throw new IllegalArgumentException("Invalid date " + date);
+			if( m.group(7) != null ) zone = UTC;
 			
-			if( date.length() > 8 )
+			try
 			{
-				hour = Integer.parseInt(date.substring(9, 11));
-				minute = Integer.parseInt(date.substring(11, 13));
-				second = Integer.parseInt(date.substring(13, 15));
+				LocalDate day = LocalDate.of(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)));
+				LocalTime time = m.group(4) == null ? LocalTime.MIDNIGHT 
+					: LocalTime.of(Integer.parseInt(m.group(4)), Integer.parseInt(m.group(5)), Integer.parseInt(m.group(6)));
+				return ZonedDateTime.of(day, time, zone);
 			}
-			
-			if( date.endsWith("Z") )
-				zone = ZoneId.of("UTC");
-
-			return ZonedDateTime.of(year, month, day, hour, minute, second, 0, zone);
+			catch(DateTimeException e) { throw new IllegalArgumentException("Invalid date " + date); }
 		}
 		
-		public Iterator<ZonedDateTime> iterator(ZonedDateTime from1)
+		/**
+		 * Iterates the occurrences of the series, starting with the first one at or after the specified time.
+		 * <p>{@link Iterator#next()} returns null once the series is exhausted.</p>
+		 * @param from the time to start from, null for DTSTART
+		 * @return the occurrences iterator
+		 * @throws IllegalStateException if the rule has no DTSTART
+		 */
+		public Iterator<ZonedDateTime> iterator(ZonedDateTime from)
 		{
-			from1 = from1.withZoneSameInstant(referenceStart.getZone());
+			if( dtstart == null ) throw new IllegalStateException("DTSTART is required to iterate");
+			final ZonedDateTime origin = from == null ? dtstart : from.withZoneSameInstant(dtstart.getZone());
 			
-			if( freq == Freq.MONTHLY && !definition.containsKey("BYDAY") && !definition.containsKey("BYMONTHDAY") )
-			{
-				if( referenceStart.getDayOfMonth() > from1.getMonth().length(from1.toLocalDate().isLeapYear()) )
-					from1 = from1.withDayOfMonth(from1.getMonth().length(from1.toLocalDate().isLeapYear()));
-				else
-					from1 = from1.withDayOfMonth(referenceStart.getDayOfMonth());
-			}
-			else if( freq == Freq.WEEKLY && !definition.containsKey("BYDAY") )
-			{
-				if( !from1.getDayOfWeek().equals(referenceStart.getDayOfWeek()) )
-				{
-					int add = referenceStart.getDayOfWeek().getValue() - from1.getDayOfWeek().getValue();
-					if( add < 0 ) add += 7;
-					from1 = from1.plusDays(add);
-				}
-			}
-			
-			switch(freq)
-			{
-				case YEARLY: from1 = from1.withMonth(referenceStart.getMonthValue());
-					// fallthrough
-				case MONTHLY:
-				case WEEKLY:
-				case DAILY: from1 = from1.withHour(referenceStart.getHour());
-					// fallthrough
-				case HOURLY: from1 = from1.withMinute(referenceStart.getMinute());
-					// fallthrough
-				case MINUTELY: from1 = from1.withSecond(referenceStart.getSecond());
-					// fallthrough
-				case SECONDLY: from1 = from1.withNano(0);
-			}
-			
-			final ZonedDateTime from = from1;
-
 			return new Iterator<ZonedDateTime>()
 			{
-				private int counter = 0;
-				private ZonedDateTime previous = null;
+				// COUNT numbers the occurrences from DTSTART, so the periods before 'from' still count
+				private long period = count >= 0 ? 0 : firstPeriod(origin);
+				private final Deque<ZonedDateTime> pending = new ArrayDeque<ZonedDateTime>();
+				private int produced = 0;
+				private boolean done = false;
 				private ZonedDateTime next = null;
 				
 				public boolean hasNext()
 				{
-					if( previous == null ) initialize();
-					if( next == null ) computeNext();
-					
-					if( count > 0 && counter >= count ) return false;
-					if( until != null && next.isAfter(until) ) return false;
-					
-					return true;
+					while( next == null && !done )
+					{
+						if( pending.isEmpty() )
+						{
+							period = expand(period, pending);
+							if( period < 0 ) { done = true; break; }
+							continue;
+						}
+						
+						ZonedDateTime candidate = pending.poll();
+						if( (count >= 0 && produced >= count) || (until != null && candidate.isAfter(until)) ) { done = true; break; }
+						produced++;
+						if( !candidate.isBefore(origin) ) next = candidate;
+					}
+					return next != null;
 				}
-
+				
 				public ZonedDateTime next()
 				{
 					if( !hasNext() ) return null;
-					previous = next;
+					ZonedDateTime n = next;
 					next = null;
-					return previous;
-				}
-				
-				private void initialize()
-				{
-					if( count > 0 )
-						previous = referenceStart.withNano(0);
-					else
-						previous = from.withNano(0);
-					next = previous;
-					
-					if( definition.containsKey("BYMONTH") )
-					{
-						for( int i = 0; true ; i++ )
-						{
-							if( i >= definition.get("BYMONTH").size() )
-							{
-								next = next.withMonth(definition.get("BYMONTH").asInt(0));
-								index.put("BYMONTH", 0);
-								if( !next.isAfter(referenceStart) )
-									nextYear();
-								break;
-							}
-							
-							int unit = definition.get("BYMONTH").asInt(i);
-							if( unit >= next.getMonthValue() )
-							{
-								next = next.withMonth(unit);
-								index.put("BYMONTH", i);
-								break;
-							}
-						}
-					}
-					
-					if( definition.containsKey("BYDAY") || definition.containsKey("BYMONTHDAY") )
-					{
-						List<Integer> days = currentMonthValidDays();
-						
-						for( int i = 0; true ; i++ )
-						{
-							if( i >= days.size() )
-							{
-								next = next.withDayOfMonth(days.get(0));
-								index.put("BYDAY-BYMONTHDAY", 0);
-								if( !next.isAfter(referenceStart) )
-									nextMonth();
-								next = next.withDayOfMonth(currentMonthValidDays().get(0));
-								break;
-							}
-							
-							int unit = days.get(i);
-							if( unit >= next.getDayOfMonth() )
-							{
-								next = next.withDayOfMonth(unit);
-								index.put("BYDAY-BYMONTHDAY", i);
-								break;
-							}
-						}
-					}
-					
-					if( definition.containsKey("BYHOUR") )
-					{
-						for( int i = 0; true ; i++ )
-						{
-							if( i >= definition.get("BYHOUR").size() )
-							{
-								next = next.withHour(definition.get("BYHOUR").asInt(0));
-								index.put("BYHOUR", 0);
-								if( !next.isAfter(referenceStart) )
-									nextDay();
-								break;
-							}
-							
-							int unit = definition.get("BYHOUR").asInt(i);
-							if( unit >= next.getHour() )
-							{
-								next = next.withHour(unit);
-								index.put("BYHOUR", i);
-								break;
-							}
-						}
-					}
-					
-					if( definition.containsKey("BYMINUTE") )
-					{
-						for( int i = 0; true ; i++ )
-						{
-							if( i >= definition.get("BYMINUTE").size() )
-							{
-								next = next.withMinute(definition.get("BYMINUTE").asInt(0));
-								index.put("BYMINUTE", 0);
-								if( !next.isAfter(referenceStart) )
-									nextHour();
-								break;
-							}
-							
-							int unit = definition.get("BYMINUTE").asInt(i);
-							if( unit >= next.getMinute() )
-							{
-								next = next.withMinute(unit);
-								index.put("BYMINUTE", i);
-								break;
-							}
-						}
-					}
-					
-					if( definition.containsKey("BYSECOND") )
-					{
-						for( int i = 0; true ; i++ )
-						{
-							if( i >= definition.get("BYSECOND").size() )
-							{
-								next = next.withSecond(definition.get("BYSECOND").asInt(0));
-								index.put("BYSECOND", 0);
-								if( !next.isAfter(referenceStart) )
-									nextMinute();
-								break;
-							}
-							
-							int unit = definition.get("BYSECOND").asInt(i);
-							if( unit >= next.getSecond() )
-							{
-								next = next.withSecond(unit);
-								index.put("BYSECOND", i);
-								break;
-							}
-						}
-					}
-					
-					while( hasNext() && !next.isAfter(from) )
-						next();
-				}
-				
-				private Map<String, Integer> index = new HashMap<String, Integer>();
-				public void computeNext()
-				{
-					next = previous;
-					nextSecond();
-					counter++;
-				}
-				
-				private void nextSecond()
-				{
-					if( !definition.containsKey("BYSECOND") )
-					{
-						switch(freq)
-						{
-							case SECONDLY:
-								if( next.getSecond() + interval <= 59 )
-									next = next.plusSeconds(interval);
-								else
-								{
-									nextMinute();
-									next = next.withSecond(next.getSecond() + interval - 60);
-								}
-								break;
-							case MINUTELY:
-							case HOURLY:
-							case DAILY:
-							case WEEKLY:
-							case MONTHLY:
-							case YEARLY:
-								next = next.withSecond(referenceStart.getSecond());
-								nextMinute();
-								break;
-						}
-					}
-					else
-					{
-						boolean overflow = false;
-						int i = index.get("BYSECOND") + 1;
-						index.put("BYSECOND", i);
-						if( i >= definition.get("BYSECOND").size() ) { i = 0; index.put("BYSECOND", 0); overflow = true; }
-						
-						int unit = definition.get("BYSECOND").asInt(i);
-						if( unit < 0 || unit > 59 ) { Manager.of(Logger.class).warning(Scheduler.class, "Invalid time unit in RRULE {}. Setting to 0 instead.", definition); unit = 0; }
-						if( unit <= next.getSecond() ) overflow = true;
-						next = next.withSecond(unit);
-						if( overflow ) nextMinute();
-					}
-				}
-				
-				private void nextMinute()
-				{
-					if( !definition.containsKey("BYMINUTE") )
-					{
-						switch(freq)
-						{
-							case SECONDLY:
-								next = next.plusMinutes(1);
-								break;
-							case MINUTELY:
-								if( next.getMinute() + interval <= 59 )
-									next = next.plusMinutes(interval);
-								else
-								{
-									nextHour();
-									next = next.withMinute(next.getMinute() + interval - 60);
-								}
-								break;
-							case HOURLY:
-							case DAILY:
-							case WEEKLY:
-							case MONTHLY:
-							case YEARLY:
-								next = next.withMinute(referenceStart.getMinute());
-								nextHour();
-								break;
-						}
-					}
-					else
-					{
-						boolean overflow = false;
-						int i = index.get("BYMINUTE") + 1;
-						index.put("BYMINUTE", i);
-						if( i >= definition.get("BYMINUTE").size() ) { i = 0; index.put("BYMINUTE", 0); overflow = true; }
-						int unit = definition.get("BYMINUTE").asInt(i);
-						if( unit < 0 || unit > 59 ) { Manager.of(Logger.class).warning(Scheduler.class, "Invalid time unit in RRULE {}. Setting to 0 instead.", definition); unit = 0; }
-
-						if( unit <= next.getMinute() ) overflow = true;
-						next = next.withMinute(unit);
-						if( overflow ) nextHour();
-					}
-				}
-				
-				private void nextHour()
-				{
-					if( !definition.containsKey("BYHOUR") )
-					{
-						switch(freq)
-						{
-							case SECONDLY:
-							case MINUTELY:
-								next = next.plusHours(1);
-								break;
-							case HOURLY:
-								if( next.getHour() + interval <= 23 )
-									next = next.plusHours(interval);
-								else
-								{
-									nextDay();
-									next = next.withHour(next.getHour() + interval - 24);
-								}
-								break;
-							case DAILY:
-							case WEEKLY:
-							case MONTHLY:
-							case YEARLY:
-								next = next.withHour(referenceStart.getHour());
-								nextDay();
-								break;
-						}
-					}
-					else
-					{
-						boolean overflow = false;
-						int i = index.get("BYHOUR") + 1;
-						index.put("BYHOUR", i);
-						if( i >= definition.get("BYHOUR").size() ) { i = 0; index.put("BYHOUR", 0); overflow = true; }
-						
-						int unit = definition.get("BYHOUR").asInt(i);
-						if( unit < 0 || unit > 23 ) { Manager.of(Logger.class).warning(Scheduler.class, "Invalid time unit in RRULE {}. Setting to 0 instead.", definition); unit = 0; }
-						if( unit <= next.getHour() ) overflow = true;
-						next = next.withHour(unit);
-						if( overflow ) nextDay();
-					}
-				}
-				
-				private void nextDay()
-				{
-					if( !definition.containsKey("BYDAY") && !definition.containsKey("BYMONTHDAY") )
-					{
-						switch(freq)
-						{
-							case SECONDLY:
-							case MINUTELY:
-							case HOURLY:
-								next = next.plusDays(1);
-								break;
-							case DAILY:
-								if( next.getDayOfMonth() + interval <= next.toLocalDate().lengthOfMonth() )
-									next = next.plusDays(interval);
-								else
-								{
-									int max = next.toLocalDate().lengthOfMonth();
-									nextMonth();
-									next = next.withDayOfMonth(next.getDayOfMonth() + interval - max);
-								}
-								break;
-							case WEEKLY:
-								int intervalindays = 7*interval;
-								if( next.getDayOfMonth() + intervalindays <= next.toLocalDate().lengthOfMonth() )
-									next = next.plusDays(intervalindays);
-								else
-								{
-									int max = next.toLocalDate().lengthOfMonth() - 1;
-									nextMonth();
-									next = next.withDayOfMonth(next.getDayOfMonth() + intervalindays - max - 1);
-								}
-								break;
-							case MONTHLY:
-							case YEARLY:
-								nextMonth();
-								// fix day after because we dont know the number of days of the next month until it is set
-								next = next.withDayOfMonth(Math.min(referenceStart.getDayOfMonth(), next.toLocalDate().lengthOfMonth()));
-								break;
-						}
-					}
-					else
-					{
-						List<Integer> days = currentMonthValidDays();
-						
-						boolean overflow = false;
-						int i = index.get("BYDAY-BYMONTHDAY") + 1;
-						index.put("BYDAY-BYMONTHDAY", i);
-						if( i >= days.size() ) { i = 0; index.put("BYDAY-BYMONTHDAY", 0); overflow = true; }
-						
-						int unit = days.get(i);
-						if( unit < 0 || unit > 31 ) { Manager.of(Logger.class).warning(Scheduler.class, "Invalid time unit in RRULE {}. Setting to 0 instead.", definition); unit = 0; }
-						if( unit <= next.getDayOfMonth() ) overflow = true;
-						else next = next.withDayOfMonth(unit);
-
-						if( overflow )
-						{
-							nextMonth();
-							
-							// preselected day may not fit with the new month, so reselect the first day now
-							next = next.withDayOfMonth(currentMonthValidDays().get(0));
-						}
-					}				
-				}
-				
-				private List<Integer> currentMonthValidDays()
-				{
-					List<Integer> days = new ArrayList<Integer>();
-					int max = next.toLocalDate().lengthOfMonth();
-					for( int i = 1; i <= max; i++ ) days.add(i);
-					
-					if( definition.containsKey("BYDAY") )
-					{
-						List<Integer> valid_days = new ArrayList<Integer>();
-						int first = next.withDayOfMonth(1).getDayOfWeek().getValue();
-						for( Data a : definition.get("BYDAY") )
-						{
-							int w = weekDayMap.get(Weekday.valueOf(a.asString())); 
-							for( int i = 0; i < 6; i++ ) // generate 6 weeks in the month to be sure to get all days
-							{
-								int d = (1-first+w) + (7*i);
-								if( d < 0 ) d = max - d;
-								if( d <= 0 || d > max ) continue;
-								valid_days.add(d);
-							}
-						}
-						days.retainAll(valid_days);
-					}
-					
-					if( definition.containsKey("BYMONTHDAY") )
-					{
-						List<Integer> valid_days = new ArrayList<Integer>();
-						for( Data a : definition.get("BYMONTHDAY") )
-						{
-							int d = a.asInt();
-							if( d < 0 ) d = max - d;
-							if( d <= 0 || d > max ) continue;
-							valid_days.add(d);
-						}
-						days.retainAll(valid_days);
-					}
-					
-					return new ArrayList<Integer>(new TreeSet<Integer>(days));
-				}
-				
-				private void nextMonth()
-				{
-					if( !definition.containsKey("BYMONTH") )
-					{
-						switch(freq)
-						{
-							case SECONDLY:
-							case MINUTELY:
-							case HOURLY:
-							case DAILY:
-							case WEEKLY:
-								next = next.plusMonths(1);
-								break;
-							case MONTHLY:
-								if( next.getMonthValue() + interval <= 12 )
-									next = next.plusMonths(interval);
-								else
-								{
-									nextYear();
-									next = next.withMonth(next.getMonthValue() + interval - 12);
-								}
-								break;
-							case YEARLY:
-								next = next.withMonth(referenceStart.getMonthValue());
-								nextYear();
-								break;
-						}
-					}
-					else
-					{
-						boolean overflow = false;
-						int i = index.get("BYMONTH") + 1;
-						index.put("BYMONTH", i);
-						if( i >= definition.get("BYMONTH").size() ) { i = 0; index.put("BYMONTH", 0); overflow = true; }
-						
-						int unit = definition.get("BYMONTH").asInt(i);
-						if( unit < 1 || unit > 12 ) { Manager.of(Logger.class).warning(Scheduler.class, "Invalid time unit in RRULE {}. Setting to 0 instead.", definition); unit = 0; }
-						if( unit <= next.getMonthValue() ) overflow = true;
-						next = next.withMonth(unit);
-						if( overflow ) nextYear();
-					}
-				}
-				
-				private void nextYear()
-				{
-					switch(freq)
-					{
-						case SECONDLY:
-						case MINUTELY:
-						case HOURLY:
-						case DAILY:
-						case WEEKLY:
-						case MONTHLY:
-							next = next.plusYears(1);
-							break;
-						case YEARLY:
-							next = next.plusYears(interval);
-							break;
-					}
+					return n;
 				}
 			};
+		}
+		
+		/**
+		 * The index of a period that starts no later than the first period holding an occurrence at or after the time
+		 */
+		private long firstPeriod(ZonedDateTime time)
+		{
+			long elapsed;
+			switch(freq)
+			{
+				case SECONDLY:
+				case MINUTELY:
+				case HOURLY: elapsed = Duration.between(dtstart, time).getSeconds() / step(); break;
+				case DAILY: elapsed = ChronoUnit.DAYS.between(dtstart.toLocalDate(), time.toLocalDate()); break;
+				case WEEKLY: elapsed = ChronoUnit.WEEKS.between(weekStart(dtstart.toLocalDate()), weekStart(time.toLocalDate())); break;
+				case MONTHLY: elapsed = ChronoUnit.MONTHS.between(YearMonth.from(dtstart), YearMonth.from(time)); break;
+				default: elapsed = time.getYear() - dtstart.getYear(); break;
+			}
+			if( freq.compareTo(Freq.DAILY) >= 0 ) elapsed /= interval;
+			// one period earlier: the occurrences of a period may start before the period itself
+			return Math.max(0, elapsed - 1);
+		}
+		
+		/** the length of a secondly, minutely or hourly period in seconds */
+		private long step()
+		{
+			return interval * (freq == Freq.SECONDLY ? 1L : freq == Freq.MINUTELY ? 60L : 3600L);
+		}
+		
+		private LocalDate weekStart(LocalDate day)
+		{
+			return day.with(TemporalAdjusters.previousOrSame(wkst));
+		}
+		
+		/**
+		 * Adds to the queue the occurrences of the first period, from the specified one, that holds at least one
+		 * occurrence at or after DTSTART.
+		 * @return the index of the period after it, or -1 once the series is past the year 9999
+		 */
+		private long expand(long period, Deque<ZonedDateTime> queue)
+		{
+			TreeSet<ZonedDateTime> found = new TreeSet<ZonedDateTime>();
+			while( found.isEmpty() )
+			{
+				if( freq.compareTo(Freq.DAILY) < 0 )
+				{
+					ZonedDateTime start = dtstart.plusSeconds(period * step());
+					if( start.getYear() > 9999 ) return -1;
+					
+					// skip the periods of a day that the limiting parts exclude, then those starting at an excluded time of day
+					if( !dayMatches(start.toLocalDate()) )
+					{
+						long seconds = Duration.between(dtstart, start.toLocalDate().plusDays(1).atStartOfDay(start.getZone())).getSeconds();
+						period = Math.max(period + 1, (seconds + step() - 1) / step());
+						continue;
+					}
+					if( allowed != null && !contains(allowed, start.toLocalTime().toSecondOfDay()) )
+					{
+						period = nextAllowed(period, start);
+						if( period < 0 ) return -1;
+						continue;
+					}
+					
+					for( int minute : freq == Freq.HOURLY && byMinute != null ? byMinute : new int[] { start.getMinute() } )
+						for( int second : freq != Freq.SECONDLY && bySecond != null ? bySecond : new int[] { start.getSecond() } )
+							found.add(start.withMinute(minute).withSecond(Math.min(second, 59)));
+				}
+				else
+				{
+					List<LocalDate> days = days(period);
+					if( days == null ) return -1;
+					for( LocalDate day : days )
+						for( LocalTime time : times() )
+						{
+							// in a DST overlap, the earlier offset, except for DTSTART itself
+							LocalDateTime local = LocalDateTime.of(day, time);
+							found.add(local.equals(dtstart.toLocalDateTime()) ? dtstart : ZonedDateTime.of(local, dtstart.getZone()));
+						}
+				}
+				
+				period++;
+				found.removeIf(t -> t.isBefore(dtstart));
+			}
+			queue.addAll(found);
+			return period;
+		}
+		
+		/**
+		 * The days of a daily or longer period, or null once the period is past the year 9999
+		 */
+		private List<LocalDate> days(long period)
+		{
+			LocalDate first = dtstart.toLocalDate();
+			List<LocalDate> days = new ArrayList<LocalDate>();
+			switch(freq)
+			{
+				case DAILY:
+					LocalDate day = first.plusDays(period * interval);
+					if( day.getYear() > 9999 ) return null;
+					if( dayMatches(day) ) days.add(day);
+					break;
+				case WEEKLY:
+					LocalDate week = weekStart(first).plusWeeks(period * interval);
+					if( week.getYear() > 9999 ) return null;
+					for( int i = 0; i < 7; i++ )
+					{
+						LocalDate d = week.plusDays(i);
+						boolean weekday = byDay == null ? d.getDayOfWeek() == first.getDayOfWeek() : byDay.stream().anyMatch(w -> w[1] == d.getDayOfWeek().getValue());
+						if( weekday && (byMonth == null || contains(byMonth, d.getMonthValue())) ) days.add(d);
+					}
+					break;
+				case MONTHLY:
+					YearMonth month = YearMonth.from(first).plusMonths(period * interval);
+					if( month.getYear() > 9999 ) return null;
+					if( byMonth == null || contains(byMonth, month.getMonthValue()) ) days.addAll(monthDays(month, null));
+					break;
+				default:
+					long year = first.getYear() + period * interval;
+					if( year > 9999 ) return null;
+					if( byMonth == null && byDay != null )
+					{
+						// the BYDAY ordinals count within the year
+						List<LocalDate> weekdays = weekdays(allDays(LocalDate.of((int) year, 1, 1), LocalDate.of((int) year, 12, 31)));
+						if( byMonthDay == null ) days.addAll(weekdays);
+						else for( int m = 1; m <= 12; m++ ) days.addAll(monthDays(YearMonth.of((int) year, m), weekdays));
+					}
+					else if( byMonth == null && byMonthDay == null ) days.addAll(monthDays(YearMonth.of((int) year, first.getMonthValue()), null));
+					else for( int m : byMonth != null ? byMonth : new int[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 } ) days.addAll(monthDays(YearMonth.of((int) year, m), null));
+					break;
+			}
+			return days;
+		}
+		
+		/**
+		 * The days of a month the rule selects, sorted
+		 * @param month the month
+		 * @param weekdays the BYDAY days already computed for a wider scope, or null to compute them within the month
+		 */
+		private List<LocalDate> monthDays(YearMonth month, List<LocalDate> weekdays)
+		{
+			TreeSet<LocalDate> days = new TreeSet<LocalDate>();
+			if( byMonthDay != null )
+			{
+				for( int d : byMonthDay ) days.add(month.atDay(clamp(d, month.lengthOfMonth())));
+				if( byDay != null ) days.retainAll(weekdays != null ? weekdays : weekdays(allDays(month.atDay(1), month.atEndOfMonth())));
+			}
+			else if( byDay != null ) days.addAll(weekdays(allDays(month.atDay(1), month.atEndOfMonth())));
+			else days.add(month.atDay(Math.min(dtstart.getDayOfMonth(), month.lengthOfMonth())));
+			return new ArrayList<LocalDate>(days);
+		}
+		
+		/** the days from first to last, inclusive */
+		private static List<LocalDate> allDays(LocalDate first, LocalDate last)
+		{
+			List<LocalDate> all = new ArrayList<LocalDate>();
+			for( LocalDate d = first; !d.isAfter(last); d = d.plusDays(1) ) all.add(d);
+			return all;
+		}
+		
+		/**
+		 * The days of the scope that match BYDAY: every such weekday, or the nth one from the start (or the end
+		 * when negative) of the scope
+		 */
+		private List<LocalDate> weekdays(List<LocalDate> scope)
+		{
+			TreeSet<LocalDate> days = new TreeSet<LocalDate>();
+			for( int[] w : byDay )
+			{
+				List<LocalDate> matching = new ArrayList<LocalDate>();
+				for( LocalDate d : scope ) if( d.getDayOfWeek().getValue() == w[1] ) matching.add(d);
+				if( w[0] == 0 ) days.addAll(matching);
+				else
+				{
+					int i = w[0] > 0 ? w[0] - 1 : matching.size() + w[0];
+					if( i >= 0 && i < matching.size() ) days.add(matching.get(i));
+				}
+			}
+			return new ArrayList<LocalDate>(days);
+		}
+		
+		/**
+		 * Whether a day passes the BYMONTH, BYMONTHDAY and BYDAY parts that limit a daily or shorter period
+		 */
+		private boolean dayMatches(LocalDate day)
+		{
+			if( byMonth != null && !contains(byMonth, day.getMonthValue()) ) return false;
+			if( byMonthDay != null && Arrays.stream(byMonthDay).noneMatch(d -> clamp(d, day.lengthOfMonth()) == day.getDayOfMonth()) ) return false;
+			if( byDay != null && byDay.stream().noneMatch(w -> w[1] == day.getDayOfWeek().getValue()) ) return false;
+			return true;
+		}
+		
+		/**
+		 * The times of a day the rule selects, sorted
+		 */
+		private Set<LocalTime> times()
+		{
+			TreeSet<LocalTime> times = new TreeSet<LocalTime>();
+			for( int hour : byHour != null ? byHour : new int[] { dtstart.getHour() } )
+				for( int minute : byMinute != null ? byMinute : new int[] { dtstart.getMinute() } )
+					for( int second : bySecond != null ? bySecond : new int[] { dtstart.getSecond() } )
+						times.add(LocalTime.of(hour, minute, Math.min(second, 59)));
+			return times;
+		}
+		
+		/** a month day, negative from the end of the month, clamped to the month */
+		private static int clamp(int day, int length)
+		{
+			return day > 0 ? Math.min(day, length) : Math.max(1, length + 1 + day);
+		}
+		
+		private static boolean contains(int[] values, int value)
+		{
+			return Arrays.binarySearch(values, value) >= 0;
 		}
 	}
 }
