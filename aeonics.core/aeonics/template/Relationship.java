@@ -99,7 +99,7 @@ public class Relationship implements Documented
 	 * @param value the target entity category to relate to
 	 * @return this
 	 */
-	public <R extends Relationship> R category(String value) { category = value; return (R)this; }
+	public <R extends Relationship> R category(String value) { category = StringUtils.toLowerCase(value); return (R)this; }
 	
 	/**
 	 * The minimum number of relations
