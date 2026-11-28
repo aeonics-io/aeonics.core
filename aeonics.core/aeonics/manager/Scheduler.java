@@ -9,9 +9,10 @@ import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.time.zone.ZoneOffsetTransition;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
+import java.time.zone.ZoneOffsetTransition;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -84,7 +85,7 @@ public abstract class Scheduler extends Manager.Type
 	public abstract static class Cron extends Item<Cron.Type>
 	{
 		/**
-		 * Checks a scheduling rule as defined by the "RRULE" component of RFC-5545, before it is used.
+		 * Checks a scheduling rule as defined by the "RRULE" component of RFC-5545, optionally with a DTSTART line, before it is used.
 		 * A null or blank rule means no schedule and is accepted; any other rule must be accepted by the parser.
 		 * @param rule the scheduling rule
 		 * @throws RuntimeException if the parser refuses the rule
@@ -93,6 +94,20 @@ public abstract class Scheduler extends Manager.Type
 		{
 			if( rule == null || rule.isBlank() ) return;
 			new RRULE(rule, null);
+		}
+		
+		/**
+		 * Returns the rule with a DTSTART line for the specified start, unless it gives a start already, so that the
+		 * rule alone holds the whole series. A null or blank rule is returned as is.
+		 * @param rule the scheduling rule
+		 * @param start the start of the series when the rule gives none
+		 * @return the rule with its start
+		 * @throws RuntimeException if the parser refuses the rule
+		 */
+		public static String anchor(String rule, ZonedDateTime start)
+		{
+			if( rule == null || rule.isBlank() || new RRULE(rule, null).start() != null ) return rule;
+			return "DTSTART;TZID=" + start.getZone().getId() + ":" + start.toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")) + "\n" + rule;
 		}
 		
 		@SuppressWarnings("unchecked")
@@ -157,13 +172,15 @@ public abstract class Scheduler extends Manager.Type
 			private ZonedDateTime start = null;
 			
 			/**
-			 * Returns the origin point in time where the {@link #rule()} applies. This is the equivalent of the "DTSTART" component of RFC-5545.
-			 * @return the origin point in time (may be null if not set)
+			 * Returns the origin point in time set for the {@link #rule()}. This is the equivalent of the "DTSTART" component of RFC-5545,
+			 * used when the rule has no DTSTART line: a DTSTART line in the rule overrides it.
+			 * @return the origin point in time set (may be null if not set)
 			 */
 			public ZonedDateTime start() { return start; }
 			
 			/**
-			 * Sets the origin point in time where the {@link #rule()} applies. This is the equivalent of the "DTSTART" component of RFC-5545.
+			 * Sets the origin point in time for the {@link #rule()}. This is the equivalent of the "DTSTART" component of RFC-5545,
+			 * used when the rule has no DTSTART line: a DTSTART line in the rule overrides it.
 			 * @param <R> this
 			 * @param start the origin point in time
 			 * @return this for chaining
@@ -176,13 +193,14 @@ public abstract class Scheduler extends Manager.Type
 			private String rrule = null;
 			
 			/**
-			 * Returns the scheduling rule as defined by the "RRULE" component of RFC-5545.
+			 * Returns the scheduling rule as defined by the "RRULE" component of RFC-5545, optionally with a DTSTART line.
 			 * @return the scheduling rule (may be null if not set)
 			 */
 			public String rule() { return rrule; }
 			
 			/**
-			 * Sets the scheduling rule as defined by the "RRULE" component of RFC-5545.
+			 * Sets the scheduling rule as defined by the "RRULE" component of RFC-5545, optionally with a DTSTART line that
+			 * then overrides the {@link #start()}.
 			 * <p>A rule that cannot be parsed is refused: the cron is parked with no schedule (no rule and no next
 			 * occurrence) until a valid rule is set, and the error is thrown.</p>
 			 * @param <R> this
@@ -223,8 +241,7 @@ public abstract class Scheduler extends Manager.Type
 			{
 				String rr = rule();
 				Consumer<ZonedDateTime> t = task();
-				ZonedDateTime from = start();
-				if( rr == null || t == null || from == null || rr.isBlank() )
+				if( rr == null || t == null || rr.isBlank() )
 				{
 					next = null;
 					iterator = null;
@@ -233,11 +250,16 @@ public abstract class Scheduler extends Manager.Type
 				
 				synchronized(this)
 				{
-					if( rr.isBlank() ) return;
-					
 					try
 					{
-						RRULE rrule = new RRULE(rule(), start());
+						RRULE rrule = new RRULE(rr, start());
+						ZonedDateTime from = rrule.start();
+						if( from == null )
+						{
+							next = null;
+							iterator = null;
+							return;
+						}
 						ZonedDateTime now = ZonedDateTime.now().withNano(0).plusSeconds(rrule.freq == RRULE.Freq.SECONDLY ? 0 : 5);
 						iterator = rrule.iterator(from.isAfter(now) ? from : now);
 						next = iterator.next();
@@ -446,15 +468,41 @@ public abstract class Scheduler extends Manager.Type
 		
 		/**
 		 * Parses and checks a rule.
-		 * @param rrule the rule, with or without the "RRULE:" prefix, case-insensitive
-		 * @param dtstart the start of the series; it may be null to only check the rule, a local UNTIL is then read in UTC
+		 * <p>The rule is the "RRULE" line, with or without its "RRULE:" prefix, case-insensitive. It may come with a
+		 * "DTSTART" line as in RFC-5545, before or after it and separated by a line break:
+		 * {@code DTSTART;TZID=Europe/Brussels:20260105T090000} (or {@code DTSTART:20260105T090000Z} in UTC,
+		 * {@code DTSTART:20260105T090000} in the zone of the specified start or else the system zone,
+		 * {@code DTSTART;VALUE=DATE:20260105} at the start of that day). The start the rule gives is the start of the
+		 * series, instead of the specified one.</p>
+		 * @param rrule the rule
+		 * @param dtstart the start of the series when the rule gives none; it may be null to only check the rule, a
+		 * local UNTIL is then read in UTC
 		 * @throws IllegalArgumentException if the rule does not follow the grammar
 		 * @throws UnsupportedOperationException if the rule is legal but uses an unsupported part
 		 */
 		public RRULE(final String rrule, final ZonedDateTime dtstart)
 		{
-			this.dtstart = dtstart == null ? null : dtstart.withNano(0);
-			String until = parse(rrule == null ? "" : rrule);
+			String rule = null;
+			ZonedDateTime start = null;
+			String[] lines = (rrule == null ? "" : rrule).split("\r?\n", -1);
+			for( String line : lines )
+			{
+				if( line.isEmpty() && lines.length > 1 ) throw new IllegalArgumentException("A rule line must not be empty");
+				if( line.regionMatches(true, 0, "DTSTART", 0, 7) && line.length() > 7 && (line.charAt(7) == ':' || line.charAt(7) == ';') )
+				{
+					if( start != null ) throw new IllegalArgumentException("DTSTART must not occur more than once");
+					start = parseStart(line, dtstart == null ? ZoneId.systemDefault() : dtstart.getZone());
+				}
+				else
+				{
+					if( rule != null ) throw new IllegalArgumentException("A rule has a single RRULE line, and no other line than DTSTART");
+					rule = line;
+				}
+			}
+			if( start == null ) start = dtstart;
+			
+			this.dtstart = start == null ? null : start.withNano(0);
+			String until = parse(rule == null ? "" : rule);
 			
 			if( freq == null ) throw new IllegalArgumentException("FREQ is required");
 			if( parts.contains("COUNT") && parts.contains("UNTIL") ) throw new IllegalArgumentException("COUNT and UNTIL must not be used in conjunction");
@@ -656,12 +704,21 @@ public abstract class Scheduler extends Manager.Type
 		 */
 		public ZonedDateTime parseDate(String date)
 		{
-			ZoneId zone = dtstart == null ? UTC : dtstart.getZone();
+			return parseDate(date, dtstart == null ? UTC : dtstart.getZone());
+		}
+		
+		/**
+		 * Reads a date or date-time value, a value without a zone being read in the specified zone
+		 */
+		private static ZonedDateTime parseDate(String date, ZoneId local)
+		{
+			ZoneId zone = local;
 			String value = date;
 			boolean tzid = value.regionMatches(true, 0, "TZID=", 0, 5);
 			if( tzid )
 			{
-				int colon = value.indexOf(':');
+				// a zone id may hold a colon (GMT+01:00), a date value never does
+				int colon = value.lastIndexOf(':');
 				if( colon < 0 ) throw new IllegalArgumentException("Invalid date " + date);
 				try { zone = ZoneId.of(value.substring(5, colon)); }
 				catch(DateTimeException e) { throw new IllegalArgumentException("Invalid time zone in date " + date); }
@@ -681,6 +738,40 @@ public abstract class Scheduler extends Manager.Type
 			}
 			catch(DateTimeException e) { throw new IllegalArgumentException("Invalid date " + date); }
 		}
+		
+		/**
+		 * Reads a "DTSTART[;TZID=zone][;VALUE=DATE|DATE-TIME]:value" line, a value without a zone being read in the
+		 * specified zone
+		 */
+		private static ZonedDateTime parseStart(String line, ZoneId local)
+		{
+			// a zone id may hold a colon (GMT+01:00), a date value never does
+			int colon = line.lastIndexOf(':');
+			// the parameters follow the name after ';', a ':' right after the name starts the value
+			if( colon < 7 || (line.charAt(7) == ':' && colon != 7) ) throw new IllegalArgumentException("Invalid DTSTART " + line);
+			String value = line.substring(colon + 1);
+			String head = line.substring(7, colon);
+			String zone = null;
+			Boolean date = null;
+			for( String parameter : head.isEmpty() ? new String[0] : head.substring(1).split(";", -1) )
+			{
+				int eq = parameter.indexOf('=');
+				String name = eq < 0 ? parameter : parameter.substring(0, eq).toUpperCase(Locale.ROOT);
+				String v = eq < 0 ? "" : parameter.substring(eq + 1);
+				if( name.equals("TZID") && zone == null && !v.isEmpty() ) zone = v;
+				else if( name.equals("VALUE") && date == null && v.equalsIgnoreCase("DATE") ) date = true;
+				else if( name.equals("VALUE") && date == null && v.equalsIgnoreCase("DATE-TIME") ) date = false;
+				else throw new IllegalArgumentException("Invalid DTSTART parameter " + parameter);
+			}
+			if( date != null && date != (value.length() == 8) ) throw new IllegalArgumentException("Invalid DTSTART " + line);
+			return parseDate(zone == null ? value : "TZID=" + zone + ":" + value, local);
+		}
+		
+		/**
+		 * Returns the start of the series: the DTSTART the rule gives, or else the one it was built with
+		 * @return the start of the series, or null if there is none
+		 */
+		public ZonedDateTime start() { return dtstart; }
 		
 		/**
 		 * Iterates the occurrences of the series, starting with the first one at or after the specified time.
