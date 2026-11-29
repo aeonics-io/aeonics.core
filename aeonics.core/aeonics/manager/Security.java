@@ -7,6 +7,7 @@ import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.cert.Certificate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
@@ -275,7 +276,7 @@ public abstract class Security extends Manager.Type
 	 */
 	public List<Provider.Type> providers(String user)
 	{
-		return Registry.of(Provider.class).get((p) ->
+		return new ArrayList<Provider.Type>(Registry.of(Provider.class).filter((p) ->
 		{
 			try
 			{
@@ -286,32 +287,93 @@ public abstract class Security extends Manager.Type
 				Manager.of(Logger.class).warning(Security.class, t);
 				return false;
 			}
-		});
+		}));
 	}
 	
 	/**
-	 * Authenticate a user based on opaque authentication credentials. This is the prefered way to authenticate users.
-	 * <p>This method calls {@link Provider.Type#authenticate(Data)} on the selected provider.</p>
+	 * Authenticates a user with the credentials given to a provider. Every authentication with credentials goes through
+	 * this method, which applies the authentication rules:
+	 * <ul>
+	 * <li>a null or inactive provider authenticates nobody, and so does a {@link Provider.Remote} provider, which signs
+	 * users in through its own redirect flow;</li>
+	 * <li>the user the credentials name by their {@code username} is refused without checking the credentials while it
+	 * is locked, and so is an authenticated user that is locked: the answer is the same as for invalid credentials;</li>
+	 * <li>a provider that throws authenticates nobody;</li>
+	 * <li>a failure is recorded against the user the credentials name.</li>
+	 * </ul>
+	 * <p>A success is not recorded here: the caller records it with {@link #recordSuccessfulAuthentication(String)} once
+	 * every factor passed, after the multifactor check when there is one, so that a second factor cannot be guessed
+	 * while the first one keeps resetting the failures.</p>
 	 * <p>This method has the ability to intercept the authentication request and perform auditing, filtering or any other type of logic.</p>
-	 * @param provider the target identity provider
-	 * @param context the authentication context that shall be used by the provider to authenticate the user
-	 * @return the authenticated user instance or {@link User#ANONYMOUS} if no user matches
+	 * @param provider the identity provider
+	 * @param credentials the credentials given to the provider
+	 * @return the authenticated user, or {@link User#ANONYMOUS} if none
 	 */
-	public User.Type authenticate(Provider.Type provider, Data context)
+	public User.Type authenticate(Provider.Type provider, Data credentials)
 	{
-		if( provider == null || !provider.active() ) return User.ANONYMOUS;
+		String claimed = claimed(credentials);
+		if( claimed != null && isLocked(claimed) ) return User.ANONYMOUS;
+		return settle(claimed, attempt(provider, credentials));
+	}
+	
+	/**
+	 * Authenticates a user with credentials, trying each provider that supports the {@code username} they name (see
+	 * {@link #providers(String)}) until one authenticates the user. The rules of
+	 * {@link #authenticate(Provider.Type, Data)} apply, and a failure is recorded once whatever the number of providers.
+	 * @param credentials the credentials given to the providers
+	 * @return the authenticated user, or {@link User#ANONYMOUS} if none
+	 */
+	public User.Type authenticate(Data credentials)
+	{
+		String claimed = claimed(credentials);
+		if( claimed != null && isLocked(claimed) ) return User.ANONYMOUS;
 		
+		User.Type user = null;
+		for( Provider.Type provider : providers(credentials == null ? "" : credentials.asString("username")) )
+			if( (user = attempt(provider, credentials)) != null ) break;
+		return settle(claimed, user);
+	}
+	
+	/**
+	 * Asks a provider to authenticate the credentials
+	 * @return the authenticated user, or null if none
+	 */
+	private User.Type attempt(Provider.Type provider, Data credentials)
+	{
+		if( provider == null || !provider.active() || provider instanceof Provider.Remote ) return null;
 		try
 		{
-			User.Type user = provider.authenticate(context);
-			if( user == null ) return User.ANONYMOUS;
-			return user;
+			User.Type user = provider.authenticate(credentials);
+			return user == null || user == User.ANONYMOUS ? null : user;
 		}
-		catch(Exception t)
+		catch(Exception e)
 		{
-			Manager.of(Logger.class).warning(Security.class, t);
+			Manager.of(Logger.class).warning(Security.class, e);
+			return null;
 		}
-		return User.ANONYMOUS;
+	}
+	
+	/**
+	 * Records a failure against the user the credentials name, and refuses an authenticated user that is locked
+	 */
+	private User.Type settle(String claimed, User.Type user)
+	{
+		if( user == null )
+		{
+			if( claimed != null ) recordFailedAuthentication(claimed);
+			return User.ANONYMOUS;
+		}
+		return isLocked(user.id()) ? User.ANONYMOUS : user;
+	}
+	
+	/**
+	 * The id of the user the credentials name by their username, null if none
+	 */
+	private static String claimed(Data credentials)
+	{
+		if( credentials == null || !credentials.isMap() ) return null;
+		User.Type user = Registry.of(User.class).get(credentials.asString("username").strip());
+		return user == null ? null : user.id();
 	}
 
 	/**
