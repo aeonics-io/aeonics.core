@@ -55,6 +55,19 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 	}
 	
 	/**
+	 * Whether a user is enrolled with any multifactor provider.
+	 * @param user the target user
+	 * @return true if the user is enrolled with at least one provider
+	 */
+	public static boolean enrolled(User.Type user)
+	{
+		for( Multifactor.Type m : Registry.of(Multifactor.class) )
+			if( m.enrolled(user) )
+				return true;
+		return false;
+	}
+	
+	/**
 	 * Whether a user has a second factor: a multifactor provider applies to it or it is enrolled with one. Such a user
 	 * completes an authentication only once its second factor is confirmed.
 	 * @param user the target user
@@ -90,6 +103,9 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 		
 		/**
 		 * Perform the MFA check.
+		 * <p>The security manager calls it while the other attempts on the user wait their turn (see
+		 * {@link aeonics.manager.Security#confirm(User.Type, Data)}): an implementation must not authenticate or confirm
+		 * another user through the security manager, as two such attempts would wait for each other forever.</p>
 		 * @param user the target user
 		 * @param context any implementation specific data
 		 * @return true if the multifactor authentication check succeeds, false otherwise
