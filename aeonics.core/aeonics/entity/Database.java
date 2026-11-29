@@ -2,6 +2,7 @@ package aeonics.entity;
 
 import java.io.Closeable;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
 import java.sql.JDBCType;
 import java.sql.PreparedStatement;
@@ -427,52 +428,66 @@ public class Database extends Item<Database.Type>
 		 * The information returned by this method is not exhaustive and may lack details for a complete automatic structure discovery.
 		 * However it should be sufficient for most basic applications.
 		 * 
+		 * <p>The table is one of {@link #tables()}: its exact name, or else the one name that matches it ignoring case
+		 * (SQL names are not case sensitive unless quoted); a name that matches several tables only ignoring case is
+		 * refused. The name is never a search pattern: <code>_</code> and <code>%</code> are plain characters.</p>
+		 * 
 		 * @see java.sql.DatabaseMetaData#getColumns(String, String, String, String)
 		 * @see java.sql.JDBCType
 		 * @param table the name of the table
 		 * @return the list of columns
+		 * @throws IllegalArgumentException if the table is not one of {@link #tables()}, or matches several only ignoring case
 		 * @throws SQLException if an error happens
 		 */
 		public Data columns(String table) throws SQLException
 		{
+			if( table == null ) throw new IllegalArgumentException("Unknown table");
+			String name = null;
+			int matches = 0;
+			for( Data t : tables() )
+			{
+				String candidate = t.asString("name");
+				if( table.equals(candidate) ) return describe(candidate);
+				if( table.equalsIgnoreCase(candidate) ) { name = candidate; matches++; }
+			}
+			if( matches == 0 ) throw new IllegalArgumentException("Unknown table");
+			if( matches > 1 ) throw new IllegalArgumentException("Ambiguous table");
+			return describe(name);
+		}
+		
+		/**
+		 * Returns the list of columns of a table, as {@link #columns(String)} does
+		 * @param table the name of the table, as listed in {@link #tables()}
+		 * @return the list of columns, empty if the table has none or no longer exists
+		 * @throws SQLException if an error happens
+		 */
+		private Data describe(String table) throws SQLException
+		{
 			Connection link = link();
 			try
 			{
-				ResultSet r = link.getMetaData().getColumns(link.getCatalog(), link.getSchema(), table, null);
-				if( !r.next() )
-				{
-					// maybe the table name is not an exact match
-					Data tables = tables();
-					for( Data t : tables )
-					{
-						if( table.equalsIgnoreCase(t.asString("name")) )
-						{
-							table = t.asString("name");
-							break;
-						}
-					}
-					
-					r = link.getMetaData().getColumns(link.getCatalog(), link.getSchema(), table, null);
-					if( !r.next() ) return Data.list();
-				}
-				
-				ResultSet rpk = link.getMetaData().getPrimaryKeys(link.getCatalog(), link.getSchema(), table);
+				DatabaseMetaData meta = link.getMetaData();
+				ResultSet rpk = meta.getPrimaryKeys(link.getCatalog(), link.getSchema(), table);
 				List<String> primary = new LinkedList<>();
 				while( rpk.next() )
-					primary.add(rpk.getString("COLUMN_NAME"));
+					if( table.equals(rpk.getString("TABLE_NAME")) )
+						primary.add(rpk.getString("COLUMN_NAME"));
 				
+				// the table name is a search pattern in the metadata: it is escaped, and the rows of another table are skipped
+				ResultSet r = meta.getColumns(link.getCatalog(), link.getSchema(), escape(table, meta.getSearchStringEscape()), null);
 				Data columns = Data.list();
-				do
+				while( r.next() )
 				{
+					if( !table.equals(r.getString("TABLE_NAME")) ) continue;
 					columns.add(Data.map()
 						.put("name", r.getString("COLUMN_NAME"))
 						.put("size", r.getString("COLUMN_SIZE"))
-						.put("auto", r.getString("IS_AUTOINCREMENT").equals("YES") || r.getString("COLUMN_DEF") != null)
-						.put("null", r.getString("IS_NULLABLE").equals("YES"))
+						.put("auto", "YES".equals(r.getString("IS_AUTOINCREMENT")) || r.getString("COLUMN_DEF") != null)
+						.put("null", "YES".equals(r.getString("IS_NULLABLE")))
 						.put("type", JDBCType.valueOf(r.getInt("DATA_TYPE")).getName())
 						.put("primary", primary.contains(r.getString("COLUMN_NAME")))
 					);
-				} while( r.next() );
+				}
 				
 				return columns;
 			}
@@ -481,6 +496,18 @@ public class Database extends Item<Database.Type>
 				dead();
 				throw e;
 			}
+		}
+		
+		/**
+		 * Escapes the wildcards of a metadata search pattern so that it matches the name only
+		 * @param name the name
+		 * @param escape the escape string of the driver, null or empty if it has none
+		 * @return the pattern
+		 */
+		private static String escape(String name, String escape)
+		{
+			if( escape == null || escape.isEmpty() ) return name;
+			return name.replace(escape, escape + escape).replace("_", escape + "_").replace("%", escape + "%");
 		}
 	}
 	
@@ -963,10 +990,13 @@ public class Database extends Item<Database.Type>
 		 * The information returned by this method is not exhaustive and may lack details for a complete automatic structure discovery.
 		 * However it should be sufficient for most basic applications.
 		 * 
+		 * <p>The table is named as in {@link PooledConnection#columns(String)}: never as a search pattern.</p>
+		 * 
 		 * @see java.sql.DatabaseMetaData#getColumns(String, String, String, String)
 		 * @see java.sql.JDBCType
 		 * @param table the name of the table
 		 * @return the list of columns
+		 * @throws IllegalArgumentException if the table is not one of {@link #tables()}, or matches several only ignoring case
 		 * @throws SQLException if an error happens
 		 * @throws InterruptedException if the operation is interrupted
 		 */
@@ -993,7 +1023,7 @@ public class Database extends Item<Database.Type>
 				Data tables = c.tables();
 				for( Data t : tables )
 				{
-					t.put("columns", c.columns(t.asString("name")));
+					t.put("columns", c.describe(t.asString("name")));
 				}
 				return tables;
 			}
