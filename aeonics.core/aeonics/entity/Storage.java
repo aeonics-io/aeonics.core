@@ -631,6 +631,9 @@ public abstract class Storage extends Item<Storage.Type>
 	/**
 	 * The storage that keeps its entries as rows of the tables of a database, under the path <code>table/primary key</code>.
 	 * 
+	 * <p>A read of a path that normalizes to the root, null and blank included as in the other stores, reads the root:
+	 * its listings name the tables, and its data is the schema.</p>
+	 * 
 	 * <p>A put or a remove of a path that normalizes to the root (<code>""</code>, <code>"/"</code>, <code>".."</code>, ...)
 	 * is refused with an {@link IllegalArgumentException}: removing the root would drop every table.
 	 * {@link Storage.Type#clear()} is the explicit way to empty the store, and it drops every table.</p>
@@ -896,8 +899,7 @@ public abstract class Storage extends Item<Storage.Type>
 			@Override
 			public Data getData(String path)
 			{
-				if( path == null || path.isBlank() ) return null;
-				if( path.endsWith(".json") ) path = path.substring(0, path.length()-5);
+				if( path != null && path.endsWith(".json") ) path = path.substring(0, path.length()-5);
 				
 				Path p = path(path);
 				if( p.getNameCount() > 2 ) return null;
@@ -1003,9 +1005,6 @@ public abstract class Storage extends Item<Storage.Type>
 
 			public boolean containsPath(String path)
 			{
-				if( path == null ) return false;
-				if( path.isBlank() ) return true;
-				
 				Path p = path(path);
 				if( p.getNameCount() == 0 || p.equals(Path.of("")) ) return true;
 				if( p.getNameCount() != 1 ) return false;
@@ -1074,8 +1073,7 @@ public abstract class Storage extends Item<Storage.Type>
 
 			public Collection<String> list(String path)
 			{
-				if( path == null || path.isBlank() ) return Collections.emptyList();
-				if( path.endsWith(".json") ) path = path.substring(0, path.length()-5);
+				if( path != null && path.endsWith(".json") ) path = path.substring(0, path.length()-5);
 				
 				Path p = path(path);
 				if( p.getNameCount() >= 2 ) return Collections.emptyList();
@@ -1106,8 +1104,7 @@ public abstract class Storage extends Item<Storage.Type>
 
 			public Collection<String> tree(String path)
 			{
-				if( path == null || path.isBlank() ) return Collections.emptyList();
-				if( path.endsWith(".json") ) path = path.substring(0, path.length()-5);
+				if( path != null && path.endsWith(".json") ) path = path.substring(0, path.length()-5);
 				
 				Path p = path(path);
 				if( p.getNameCount() >= 2 ) return Collections.emptyList();
