@@ -1005,6 +1005,8 @@ public abstract class Storage extends Item<Storage.Type>
 
 			public boolean containsPath(String path)
 			{
+				if( path != null && path.endsWith(".json") ) path = path.substring(0, path.length()-5);
+				
 				Path p = path(path);
 				if( p.getNameCount() == 0 || p.equals(Path.of("")) ) return true;
 				if( p.getNameCount() != 1 ) return false;
