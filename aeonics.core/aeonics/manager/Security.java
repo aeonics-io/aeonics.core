@@ -343,8 +343,8 @@ public abstract class Security extends Manager.Type
 	}
 	
 	/**
-	 * Confirms that a user holds its second factor: the proof the user gave, the single value an endpoint takes for
-	 * the second factor, passes one of its multifactor providers (see {@link Multifactor#check(User.Type, Data)}).
+	 * Confirms that a user holds its second factor: the proof the user gave, the map an endpoint takes for the second
+	 * factor, passes one of its multifactor providers (see {@link Multifactor#check(User.Type, Data)}).
 	 * Every multifactor check goes through this method, which applies the authentication rules: a locked user is
 	 * refused without checking the proof, a wrong proof is recorded as a failure, and a right one as the success of the
 	 * whole authentication. The checks of a user run one at a time with its authentications, as in

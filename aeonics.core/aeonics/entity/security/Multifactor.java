@@ -120,9 +120,10 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 		
 		/**
 		 * Perform the MFA check.
-		 * <p>The proof is the single value the user gave for its second factor, whatever the provider: an implementation
-		 * recognises its own format (a code, a signed challenge, ...) and confirms nothing for a proof it does not
-		 * recognise.</p>
+		 * <p>The proof is the map the user gave for its second factor, whatever the provider: an implementation
+		 * recognises its own keys (a code, a signed challenge, ...) and confirms nothing for a proof it does not
+		 * recognise. An endpoint takes it as one JSON parameter that holds a map ({@link aeonics.template.Parameter.Rule#JSON_MAP}),
+		 * which decodes the proof whether it is given as a JSON object or as JSON text.</p>
 		 * <p>The security manager calls it while the other attempts on the user wait their turn (see
 		 * {@link aeonics.manager.Security#confirm(User.Type, Data)}): an implementation must not authenticate or confirm
 		 * another user through the security manager, as two such attempts would wait for each other forever.</p>
@@ -287,18 +288,22 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 			}
 			
 			/**
-			 * Whether a proof is a code of this provider: a text of digits only
+			 * Returns the code of a proof of this provider: a map whose <code>code</code> is a text of digits only
+			 * @param proof the proof the user gave
+			 * @return the code, or null if the proof is not one of this provider
 			 */
-			private static boolean code(Data proof)
+			private static String code(Data proof)
 			{
-				if( proof == null || proof.isNull() || proof.isMap() || proof.isList() ) return false;
-				String value = proof.asString();
-				return StringUtils.isDigit(value);
+				if( proof == null || !proof.isMap() ) return null;
+				Data code = proof.get("code");
+				if( code == null || !code.isString() ) return null;
+				String value = code.asString();
+				return StringUtils.isDigit(value) ? value : null;
 			}
 			
 			/**
 			 * @param enroll expects the "secret" key set
-			 * @param test the code given for the new secret
+			 * @param test the proof given for the new secret, a map with the "code" key
 			 */
 			public boolean blank(User.Type user, Data enroll, Data test)
 			{
@@ -306,7 +311,8 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 					throw new IllegalArgumentException("Invalid user");
 				if( enroll == null || !enroll.isMap() || enroll.isEmpty("secret") )
 					throw new IllegalArgumentException("Invalid enrollment data");
-				if( !code(test) )
+				String otp = code(test);
+				if( otp == null )
 					throw new IllegalArgumentException("Invalid test data");
 				
 				try
@@ -317,7 +323,6 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 						.put("digits", Manager.of(Config.class).get(type(), "otpdigits"))
 						.put("algorithm", Manager.of(Config.class).get(type(), "otpalgorithm"));
 					
-					String otp = test.asString();
 					long now = System.currentTimeMillis();
 					byte[] secret = base32Decode(enroll.asString("secret"));
 					
@@ -332,12 +337,13 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 			}
 
 			/**
-			 * @param proof the code, digits only: any other proof is not one of this provider
+			 * @param proof a map with the "code" key, a text of digits only: any other proof is not one of this provider
 			 */
 			public boolean check(User.Type user, Data proof)
 			{
 				if( user == null || user == User.ANONYMOUS || user == User.SYSTEM ) return false;
-				if( !code(proof) ) return false;
+				String otp = code(proof);
+				if( otp == null ) return false;
 				
 				synchronized(user.lock())
 				{
@@ -346,7 +352,6 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 						Data info = privateData(user);
 						if( info == null || info.isEmpty() ) return false;
 						
-						String otp = proof.asString();
 						long now = System.currentTimeMillis();
 						byte[] secret = base32Decode(info.asString("secret"));
 						
