@@ -37,7 +37,8 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 	// =========================================
 	
 	/**
-	 * Perform the MFA check against any provider.
+	 * Perform the MFA check against any provider. This check alone applies no lock and records nothing: to confirm a
+	 * user, use {@link aeonics.manager.Security#confirm(User.Type, Data)}.
 	 * @param user the target user
 	 * @param context any implementation specific data
 	 * @return true if the multifactor authentication check succeeds, false otherwise
@@ -45,11 +46,27 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 	public static boolean check(User.Type user, Data context)
 	{
 		for( Multifactor.Type m : Registry.of(Multifactor.class) )
-			if( m.check(user, context) )
-				return true;
+		{
+			// a provider that throws confirms nothing, and the others are still asked
+			try { if( m.check(user, context) ) return true; }
+			catch(Exception e) { Manager.of(Logger.class).warning(Multifactor.class, e); }
+		}
 		return false;
 	}
 	
+	/**
+	 * Whether a user has a second factor: a multifactor provider applies to it or it is enrolled with one. Such a user
+	 * completes an authentication only once its second factor is confirmed.
+	 * @param user the target user
+	 * @return true if the user has a second factor
+	 */
+	public static boolean required(User.Type user)
+	{
+		for( Multifactor.Type m : Registry.of(Multifactor.class) )
+			if( m.appliesTo(user) || m.enrolled(user) )
+				return true;
+		return false;
+	}
 	
 	/**
 	 * This base entity defines the minimum requirements for MFA providers.
