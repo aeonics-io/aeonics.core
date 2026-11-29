@@ -10,8 +10,6 @@ import java.security.cert.Certificate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 import aeonics.data.Data;
 import aeonics.entity.Message;
@@ -304,8 +302,9 @@ public abstract class Security extends Manager.Type
 	 * <li>a provider that throws authenticates nobody;</li>
 	 * <li>a failure is recorded against the user the credentials name.</li>
 	 * </ul>
-	 * <p>The lock check and the attempt are one step: the attempts on the user the credentials name run one at a time,
-	 * so that no attempt passes the lock check while another one may still lock the user.</p>
+	 * <p>The lock check and the attempt are one step: the attempts on the user the credentials name run one at a time
+	 * under its {@link User.Type#lock()}, so that no attempt passes the lock check while another one may still lock the
+	 * user.</p>
 	 * <p>A success is not recorded here: the caller records it with {@link #recordSuccessfulAuthentication(String)} once
 	 * every factor passed, after the multifactor check when there is one, so that a second factor cannot be guessed
 	 * while the first one keeps resetting the failures.</p>
@@ -316,12 +315,12 @@ public abstract class Security extends Manager.Type
 	 */
 	public User.Type authenticate(Provider.Type provider, Data credentials)
 	{
-		String claimed = claimed(credentials);
+		User.Type claimed = claimed(credentials);
 		if( claimed == null ) return settle(null, attempt(provider, credentials));
-		synchronized( attempts(claimed) )
+		synchronized( claimed.lock() )
 		{
-			if( isLocked(claimed) ) return User.ANONYMOUS;
-			return settle(claimed, attempt(provider, credentials));
+			if( isLocked(claimed.id()) ) return User.ANONYMOUS;
+			return settle(claimed.id(), attempt(provider, credentials));
 		}
 	}
 	
@@ -334,12 +333,12 @@ public abstract class Security extends Manager.Type
 	 */
 	public User.Type authenticate(Data credentials)
 	{
-		String claimed = claimed(credentials);
+		User.Type claimed = claimed(credentials);
 		if( claimed == null ) return settle(null, attempt(credentials));
-		synchronized( attempts(claimed) )
+		synchronized( claimed.lock() )
 		{
-			if( isLocked(claimed) ) return User.ANONYMOUS;
-			return settle(claimed, attempt(credentials));
+			if( isLocked(claimed.id()) ) return User.ANONYMOUS;
+			return settle(claimed.id(), attempt(credentials));
 		}
 	}
 	
@@ -356,7 +355,7 @@ public abstract class Security extends Manager.Type
 	public boolean confirm(User.Type user, Data context)
 	{
 		if( user == null || user == User.ANONYMOUS ) return false;
-		synchronized( attempts(user.id()) )
+		synchronized( user.lock() )
 		{
 			if( isLocked(user.id()) ) return false;
 			boolean confirmed = Multifactor.check(user, context);
@@ -365,19 +364,6 @@ public abstract class Security extends Manager.Type
 			return confirmed;
 		}
 	}
-	
-	/**
-	 * The monitor the attempts on a user run under, one at a time
-	 */
-	private Object attempts(String userId)
-	{
-		return attempts.computeIfAbsent(userId, (id) -> new Object());
-	}
-	
-	/**
-	 * The attempts monitor of each user that was named by an authentication
-	 */
-	private final Map<String, Object> attempts = new ConcurrentHashMap<String, Object>();
 	
 	/**
 	 * Asks each provider that supports the username the credentials name, until one authenticates the user
@@ -426,13 +412,12 @@ public abstract class Security extends Manager.Type
 	}
 	
 	/**
-	 * The id of the user the credentials name by their username, null if none
+	 * The user the credentials name by their username, null if none
 	 */
-	private static String claimed(Data credentials)
+	private static User.Type claimed(Data credentials)
 	{
 		if( credentials == null || !credentials.isMap() ) return null;
-		User.Type user = Registry.of(User.class).get(credentials.asString("username").strip());
-		return user == null ? null : user.id();
+		return Registry.of(User.class).get(credentials.asString("username").strip());
 	}
 
 	/**
