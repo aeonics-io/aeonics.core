@@ -397,8 +397,10 @@ public abstract class Config extends Manager.Type
 	
 	/**
 	 * Adds a callback that will be triggered when the config value changes. The callback is told the current value
-	 * (the value set, or the default) as soon as it is added, then each new value, and null when the parameter is
-	 * removed. Callbacks are called outside of any lock: they may change the configuration in turn.
+	 * as soon as it is added, then each new value, and null when the parameter is removed. The value is the one a
+	 * {@link #get(String, String) read} returns: the value set, or else the default, or else an empty value, never
+	 * null before a removal. A change that leaves that value as it was is not told. Callbacks are called outside of
+	 * any lock: they may change the configuration in turn.
 	 * The key will be sanitized and split by '.': <code>Entity.Type.NAME</code> will be converted 
 	 * to the configuration parameter <code>entity type &gt; name</code>
 	 * @param key the parameter name (will be sanitized)
@@ -416,8 +418,10 @@ public abstract class Config extends Manager.Type
 	
 	/**
 	 * Adds a callback that will be triggered when the config value changes. The callback is told the current value
-	 * (the value set, or the default) as soon as it is added, then each new value, and null when the parameter is
-	 * removed. Callbacks are called outside of any lock: they may change the configuration in turn.
+	 * as soon as it is added, then each new value, and null when the parameter is removed. The value is the one a
+	 * {@link #get(String, String) read} returns: the value set, or else the default, or else an empty value, never
+	 * null before a removal. A change that leaves that value as it was is not told. Callbacks are called outside of
+	 * any lock: they may change the configuration in turn.
 	 * @param type the entity type
 	 * @param name the name of the configuration parameter (will be sanitized)
 	 * @param callback the callback function, it will receive a {@link Tuple} with the full config key and the value
@@ -430,8 +434,10 @@ public abstract class Config extends Manager.Type
 	
 	/**
 	 * Adds a callback that will be triggered when the config value changes. The callback is told the current value
-	 * (the value set, or the default) as soon as it is added, then each new value, and null when the parameter is
-	 * removed. Callbacks are called outside of any lock: they may change the configuration in turn.
+	 * as soon as it is added, then each new value, and null when the parameter is removed. The value is the one a
+	 * {@link #get(String, String) read} returns: the value set, or else the default, or else an empty value, never
+	 * null before a removal. A change that leaves that value as it was is not told. Callbacks are called outside of
+	 * any lock: they may change the configuration in turn.
 	 * @param entity the entity instance. Its {@link Entity#type()} method will be used.
 	 * @param name the name of the configuration parameter (will be sanitized)
 	 * @param callback the callback function, it will receive a {@link Tuple} with the full config key and the value
@@ -444,8 +450,10 @@ public abstract class Config extends Manager.Type
 	
 	/**
 	 * Adds a callback that will be triggered when the config value changes. The callback is told the current value
-	 * (the value set, or the default) as soon as it is added, then each new value, and null when the parameter is
-	 * removed. Callbacks are called outside of any lock: they may change the configuration in turn.
+	 * as soon as it is added, then each new value, and null when the parameter is removed. The value is the one a
+	 * {@link #get(String, String) read} returns: the value set, or else the default, or else an empty value, never
+	 * null before a removal. A change that leaves that value as it was is not told. Callbacks are called outside of
+	 * any lock: they may change the configuration in turn.
 	 * @param type the entity type (will be sanitized)
 	 * @param name the name of the configuration parameter (will be sanitized)
 	 * @param callback the callback function, it will receive a {@link Tuple} with the full config key and the value

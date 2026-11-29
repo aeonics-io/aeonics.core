@@ -605,7 +605,7 @@ public class Entity implements Exportable, Snapshotable
 	/**
 	 * This method is a callback function that will be called by the {@link Config} manager when the configured value changes.
 	 * The registration is usually performed by the {@link Template} that creates new instance of entities, but it can also
-	 * be done manually using the {@link Config#watch(String, aeonics.entity.security.Functions.BiConsumer)} method.
+	 * be done manually using the {@link Config#watch(String, aeonics.util.Functions.BiConsumer)} method.
 	 * The default implementation of this method does nothing and shall be overridden to add support for dynamic changes.
 	 * @param key the config key
 	 * @param value the new value
