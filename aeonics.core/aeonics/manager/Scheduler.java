@@ -107,7 +107,7 @@ public abstract class Scheduler extends Manager.Type
 		public static String anchor(String rule, ZonedDateTime start)
 		{
 			if( rule == null || rule.isBlank() || new RRULE(rule, null).start() != null ) return rule;
-			return "DTSTART;TZID=" + start.getZone().getId() + ":" + start.toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")) + "\n" + rule;
+			return "DTSTART;TZID=" + start.getZone().getId() + ":" + start.toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")) + "\n" + rule.strip();
 		}
 		
 		@SuppressWarnings("unchecked")
@@ -473,7 +473,7 @@ public abstract class Scheduler extends Manager.Type
 		 * {@code DTSTART;TZID=Europe/Brussels:20260105T090000} (or {@code DTSTART:20260105T090000Z} in UTC,
 		 * {@code DTSTART:20260105T090000} in the zone of the specified start or else the system zone,
 		 * {@code DTSTART;VALUE=DATE:20260105} at the start of that day). The start the rule gives is the start of the
-		 * series, instead of the specified one.</p>
+		 * series, instead of the specified one. White space around the rule and around each line is ignored.</p>
 		 * @param rrule the rule
 		 * @param dtstart the start of the series when the rule gives none; it may be null to only check the rule, a
 		 * local UNTIL is then read in UTC
@@ -484,9 +484,10 @@ public abstract class Scheduler extends Manager.Type
 		{
 			String rule = null;
 			ZonedDateTime start = null;
-			String[] lines = (rrule == null ? "" : rrule).split("\r?\n", -1);
-			for( String line : lines )
+			String[] lines = (rrule == null ? "" : rrule.strip()).split("\r?\n", -1);
+			for( String raw : lines )
 			{
+				String line = raw.strip();
 				if( line.isEmpty() && lines.length > 1 ) throw new IllegalArgumentException("A rule line must not be empty");
 				if( line.regionMatches(true, 0, "DTSTART", 0, 7) && line.length() > 7 && (line.charAt(7) == ':' || line.charAt(7) == ';') )
 				{
