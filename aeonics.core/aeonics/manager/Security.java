@@ -10,10 +10,13 @@ import java.security.cert.Certificate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import aeonics.data.Data;
 import aeonics.entity.Message;
 import aeonics.entity.Registry;
+import aeonics.entity.security.Multifactor;
 import aeonics.entity.security.Policy;
 import aeonics.entity.security.Provider;
 import aeonics.entity.security.Role;
@@ -301,6 +304,8 @@ public abstract class Security extends Manager.Type
 	 * <li>a provider that throws authenticates nobody;</li>
 	 * <li>a failure is recorded against the user the credentials name.</li>
 	 * </ul>
+	 * <p>The lock check and the attempt are one step: the attempts on the user the credentials name run one at a time,
+	 * so that no attempt passes the lock check while another one may still lock the user.</p>
 	 * <p>A success is not recorded here: the caller records it with {@link #recordSuccessfulAuthentication(String)} once
 	 * every factor passed, after the multifactor check when there is one, so that a second factor cannot be guessed
 	 * while the first one keeps resetting the failures.</p>
@@ -312,8 +317,12 @@ public abstract class Security extends Manager.Type
 	public User.Type authenticate(Provider.Type provider, Data credentials)
 	{
 		String claimed = claimed(credentials);
-		if( claimed != null && isLocked(claimed) ) return User.ANONYMOUS;
-		return settle(claimed, attempt(provider, credentials));
+		if( claimed == null ) return settle(null, attempt(provider, credentials));
+		synchronized( attempts(claimed) )
+		{
+			if( isLocked(claimed) ) return User.ANONYMOUS;
+			return settle(claimed, attempt(provider, credentials));
+		}
 	}
 	
 	/**
@@ -326,12 +335,68 @@ public abstract class Security extends Manager.Type
 	public User.Type authenticate(Data credentials)
 	{
 		String claimed = claimed(credentials);
-		if( claimed != null && isLocked(claimed) ) return User.ANONYMOUS;
-		
-		User.Type user = null;
+		if( claimed == null ) return settle(null, attempt(credentials));
+		synchronized( attempts(claimed) )
+		{
+			if( isLocked(claimed) ) return User.ANONYMOUS;
+			return settle(claimed, attempt(credentials));
+		}
+	}
+	
+	/**
+	 * Confirms that a user holds its second factor: the code in the context passes one of its multifactor providers
+	 * (see {@link Multifactor#check(User.Type, Data)}). Every multifactor check goes through this method, which applies
+	 * the authentication rules: a locked user is refused without checking the code, a wrong code is recorded as a
+	 * failure, and a right one as the success of the whole authentication. The checks of a user run one at a time with
+	 * its authentications, as in {@link #authenticate(Provider.Type, Data)}.
+	 * @param user the user
+	 * @param context the code and any data the multifactor providers expect
+	 * @return true if the second factor is confirmed
+	 */
+	public boolean confirm(User.Type user, Data context)
+	{
+		if( user == null || user == User.ANONYMOUS ) return false;
+		synchronized( attempts(user.id()) )
+		{
+			if( isLocked(user.id()) ) return false;
+			boolean confirmed;
+			try { confirmed = Multifactor.check(user, context); }
+			catch(Exception e)
+			{
+				Manager.of(Logger.class).warning(Security.class, e);
+				confirmed = false;
+			}
+			if( confirmed ) recordSuccessfulAuthentication(user.id());
+			else recordFailedAuthentication(user.id());
+			return confirmed;
+		}
+	}
+	
+	/**
+	 * The monitor the attempts on a user run under, one at a time
+	 */
+	private Object attempts(String userId)
+	{
+		return attempts.computeIfAbsent(userId, (id) -> new Object());
+	}
+	
+	/**
+	 * The attempts monitor of each user that was named by an authentication
+	 */
+	private final Map<String, Object> attempts = new ConcurrentHashMap<String, Object>();
+	
+	/**
+	 * Asks each provider that supports the username the credentials name, until one authenticates the user
+	 * @return the authenticated user, or null if none
+	 */
+	private User.Type attempt(Data credentials)
+	{
 		for( Provider.Type provider : providers(credentials == null ? "" : credentials.asString("username")) )
-			if( (user = attempt(provider, credentials)) != null ) break;
-		return settle(claimed, user);
+		{
+			User.Type user = attempt(provider, credentials);
+			if( user != null ) return user;
+		}
+		return null;
 	}
 	
 	/**
