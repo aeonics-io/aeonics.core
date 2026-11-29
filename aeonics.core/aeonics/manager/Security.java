@@ -343,22 +343,23 @@ public abstract class Security extends Manager.Type
 	}
 	
 	/**
-	 * Confirms that a user holds its second factor: the code in the context passes one of its multifactor providers
-	 * (see {@link Multifactor#check(User.Type, Data)}). Every multifactor check goes through this method, which applies
-	 * the authentication rules: a locked user is refused without checking the code, a wrong code is recorded as a
-	 * failure, and a right one as the success of the whole authentication. The checks of a user run one at a time with
-	 * its authentications, as in {@link #authenticate(Provider.Type, Data)}.
+	 * Confirms that a user holds its second factor: the proof the user gave, the single value an endpoint takes for
+	 * the second factor, passes one of its multifactor providers (see {@link Multifactor#check(User.Type, Data)}).
+	 * Every multifactor check goes through this method, which applies the authentication rules: a locked user is
+	 * refused without checking the proof, a wrong proof is recorded as a failure, and a right one as the success of the
+	 * whole authentication. The checks of a user run one at a time with its authentications, as in
+	 * {@link #authenticate(Provider.Type, Data)}.
 	 * @param user the user
-	 * @param context the code and any data the multifactor providers expect
+	 * @param proof the second factor proof the user gave
 	 * @return true if the second factor is confirmed
 	 */
-	public boolean confirm(User.Type user, Data context)
+	public boolean confirm(User.Type user, Data proof)
 	{
 		if( user == null || user == User.ANONYMOUS ) return false;
 		synchronized( user.lock() )
 		{
 			if( isLocked(user.id()) ) return false;
-			boolean confirmed = Multifactor.check(user, context);
+			boolean confirmed = Multifactor.check(user, proof);
 			if( confirmed ) recordSuccessfulAuthentication(user.id());
 			else recordFailedAuthentication(user.id());
 			return confirmed;
