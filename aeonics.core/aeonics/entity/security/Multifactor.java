@@ -40,15 +40,15 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 	 * Perform the MFA check against any provider. This check alone applies no lock and records nothing: to confirm a
 	 * user, use {@link aeonics.manager.Security#confirm(User.Type, Data)}.
 	 * @param user the target user
-	 * @param context any implementation specific data
+	 * @param proof the second factor proof the user gave (see {@link Multifactor.Type#check(User.Type, Data)})
 	 * @return true if the multifactor authentication check succeeds, false otherwise
 	 */
-	public static boolean check(User.Type user, Data context)
+	public static boolean check(User.Type user, Data proof)
 	{
 		for( Multifactor.Type m : Registry.of(Multifactor.class) )
 		{
 			// a provider that throws confirms nothing, and the others are still asked
-			try { if( m.check(user, context) ) return true; }
+			try { if( m.check(user, proof) ) return true; }
 			catch(Exception e) { Manager.of(Logger.class).warning(Multifactor.class, e); }
 		}
 		return false;
@@ -103,6 +103,8 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 	{
 		/**
 		 * Enroll a user with this MultifactorAuthentication provider.
+		 * <p>A user enrolls once per type of second factor: an implementation refuses a user already enrolled with a
+		 * provider of its type (see {@link Multifactor#enrolled(User.Type, String)}).</p>
 		 * @param user the user to enroll
 		 * @param context any implementation specific data
 		 * @throws RuntimeException unchecked exception in case of constraint violation or any other failure
@@ -118,14 +120,17 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 		
 		/**
 		 * Perform the MFA check.
+		 * <p>The proof is the single value the user gave for its second factor, whatever the provider: an implementation
+		 * recognises its own format (a code, a signed challenge, ...) and confirms nothing for a proof it does not
+		 * recognise.</p>
 		 * <p>The security manager calls it while the other attempts on the user wait their turn (see
 		 * {@link aeonics.manager.Security#confirm(User.Type, Data)}): an implementation must not authenticate or confirm
 		 * another user through the security manager, as two such attempts would wait for each other forever.</p>
 		 * @param user the target user
-		 * @param context any implementation specific data
+		 * @param proof the second factor proof the user gave
 		 * @return true if the multifactor authentication check succeeds, false otherwise
 		 */
-		public abstract boolean check(User.Type user, Data context);
+		public abstract boolean check(User.Type user, Data proof);
 		
 		/**
 		 * Generates valid settings for pre-enrollment. This method may not be necessary in all implementations.
@@ -142,7 +147,7 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 		 * This method can be used to validate the enroll data and that the user is able to successfully use it.
 		 * <p>There must be no side effect from using this method. No information should be retained.</p>
 		 * @param enroll the implementation specific entollment data
-		 * @param test the implementation specific test data
+		 * @param test the proof the user gave for the new factor, in the format of {@link #check(User.Type, Data)}
 		 * @return true if the multifactor authentication blank check succeeds, false otherwise
 		 */
 		public abstract boolean blank(User.Type user, Data enroll, Data test);
@@ -232,10 +237,10 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 				if( context == null || !context.isMap() || context.isEmpty("secret") )
 					throw new IllegalArgumentException("Invalid enrollment data");
 				
-				// checked and written in one step: two enrolments at once cannot both pass
+				// checked and written in one step: two enrolments at once cannot both pass; once per type of second factor
 				synchronized(user.lock())
 				{
-					if( enrolled(user) )
+					if( Multifactor.enrolled(user, type()) )
 						throw new RuntimeException("Already enrolled");
 					
 					try
@@ -282,8 +287,18 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 			}
 			
 			/**
+			 * Whether a proof is a code of this provider: a text of digits only
+			 */
+			private static boolean code(Data proof)
+			{
+				if( proof == null || proof.isNull() || proof.isMap() || proof.isList() ) return false;
+				String value = proof.asString();
+				return StringUtils.isDigit(value);
+			}
+			
+			/**
 			 * @param enroll expects the "secret" key set
-			 * @param test expects the "otp" key set
+			 * @param test the code given for the new secret
 			 */
 			public boolean blank(User.Type user, Data enroll, Data test)
 			{
@@ -291,7 +306,7 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 					throw new IllegalArgumentException("Invalid user");
 				if( enroll == null || !enroll.isMap() || enroll.isEmpty("secret") )
 					throw new IllegalArgumentException("Invalid enrollment data");
-				if( test == null || !test.isMap() || test.isEmpty("otp") )
+				if( !code(test) )
 					throw new IllegalArgumentException("Invalid test data");
 				
 				try
@@ -302,7 +317,7 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 						.put("digits", Manager.of(Config.class).get(type(), "otpdigits"))
 						.put("algorithm", Manager.of(Config.class).get(type(), "otpalgorithm"));
 					
-					String otp = test.asString("otp");
+					String otp = test.asString();
 					long now = System.currentTimeMillis();
 					byte[] secret = base32Decode(enroll.asString("secret"));
 					
@@ -317,12 +332,12 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 			}
 
 			/**
-			 * @param context Data map with the "otp" property set to the value to check
+			 * @param proof the code, digits only: any other proof is not one of this provider
 			 */
-			public boolean check(User.Type user, Data context)
+			public boolean check(User.Type user, Data proof)
 			{
 				if( user == null || user == User.ANONYMOUS || user == User.SYSTEM ) return false;
-				if( context == null || !context.isMap() || context.isEmpty("otp") ) return false;
+				if( !code(proof) ) return false;
 				
 				synchronized(user.lock())
 				{
@@ -331,7 +346,7 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 						Data info = privateData(user);
 						if( info == null || info.isEmpty() ) return false;
 						
-						String otp = context.asString("otp");
+						String otp = proof.asString();
 						long now = System.currentTimeMillis();
 						byte[] secret = base32Decode(info.asString("secret"));
 						
