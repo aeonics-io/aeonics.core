@@ -429,29 +429,29 @@ public class Database extends Item<Database.Type>
 		 * However it should be sufficient for most basic applications.
 		 * 
 		 * <p>The table is one of {@link #tables()}: its exact name, or else the one name that matches it ignoring case
-		 * (SQL names are not case sensitive unless quoted). The name is never a search pattern: <code>_</code> and
-		 * <code>%</code> are plain characters.</p>
+		 * (SQL names are not case sensitive unless quoted); a name that matches several tables only ignoring case is
+		 * refused. The name is never a search pattern: <code>_</code> and <code>%</code> are plain characters.</p>
 		 * 
 		 * @see java.sql.DatabaseMetaData#getColumns(String, String, String, String)
 		 * @see java.sql.JDBCType
 		 * @param table the name of the table
 		 * @return the list of columns
-		 * @throws IllegalArgumentException if the table is not one of {@link #tables()}
+		 * @throws IllegalArgumentException if the table is not one of {@link #tables()}, or matches several only ignoring case
 		 * @throws SQLException if an error happens
 		 */
 		public Data columns(String table) throws SQLException
 		{
+			if( table == null ) throw new IllegalArgumentException("Unknown table");
 			String name = null;
-			if( table != null )
+			int matches = 0;
+			for( Data t : tables() )
 			{
-				for( Data t : tables() )
-				{
-					String candidate = t.asString("name");
-					if( table.equals(candidate) ) { name = candidate; break; }
-					if( name == null && table.equalsIgnoreCase(candidate) ) name = candidate;
-				}
+				String candidate = t.asString("name");
+				if( table.equals(candidate) ) return describe(candidate);
+				if( table.equalsIgnoreCase(candidate) ) { name = candidate; matches++; }
 			}
-			if( name == null ) throw new IllegalArgumentException("Unknown table");
+			if( matches == 0 ) throw new IllegalArgumentException("Unknown table");
+			if( matches > 1 ) throw new IllegalArgumentException("Ambiguous table");
 			return describe(name);
 		}
 		
@@ -996,7 +996,7 @@ public class Database extends Item<Database.Type>
 		 * @see java.sql.JDBCType
 		 * @param table the name of the table
 		 * @return the list of columns
-		 * @throws IllegalArgumentException if the table is not one of {@link #tables()}
+		 * @throws IllegalArgumentException if the table is not one of {@link #tables()}, or matches several only ignoring case
 		 * @throws SQLException if an error happens
 		 * @throws InterruptedException if the operation is interrupted
 		 */
