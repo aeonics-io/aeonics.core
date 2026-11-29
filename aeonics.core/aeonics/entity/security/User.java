@@ -59,6 +59,19 @@ public class User extends Item<User.Type>
 	public static class Type extends Entity
 	{
 		/**
+		 * The lock that guards the authentication state of this user, gone with the user
+		 */
+		private final Object lock = new Object();
+		
+		/**
+		 * Returns the lock that guards the authentication state of this user: its sign-in attempts, its second factor
+		 * checks, enrolments and removals run one at a time under it. It is held only for the length of one such step,
+		 * and never while authenticating or confirming another user.
+		 * @return the lock of this user
+		 */
+		public Object lock() { return lock; }
+		
+		/**
 		 * Returns the friendly name of the user, or its name (the login) when it has none.
 		 * Display names may repeat: never use it to identify a user.
 		 * @return the display name
