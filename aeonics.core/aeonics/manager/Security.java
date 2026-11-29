@@ -359,13 +359,7 @@ public abstract class Security extends Manager.Type
 		synchronized( attempts(user.id()) )
 		{
 			if( isLocked(user.id()) ) return false;
-			boolean confirmed;
-			try { confirmed = Multifactor.check(user, context); }
-			catch(Exception e)
-			{
-				Manager.of(Logger.class).warning(Security.class, e);
-				confirmed = false;
-			}
+			boolean confirmed = Multifactor.check(user, context);
 			if( confirmed ) recordSuccessfulAuthentication(user.id());
 			else recordFailedAuthentication(user.id());
 			return confirmed;

@@ -46,8 +46,11 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 	public static boolean check(User.Type user, Data context)
 	{
 		for( Multifactor.Type m : Registry.of(Multifactor.class) )
-			if( m.check(user, context) )
-				return true;
+		{
+			// a provider that throws confirms nothing, and the others are still asked
+			try { if( m.check(user, context) ) return true; }
+			catch(Exception e) { Manager.of(Logger.class).warning(Multifactor.class, e); }
+		}
 		return false;
 	}
 	
