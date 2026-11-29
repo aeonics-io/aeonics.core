@@ -103,6 +103,10 @@ public abstract class Provider extends Item<Provider.Type>
 		 * Authenticates a user based on the provided opaque credentials.
 		 * <p>An implementation fails closed: it returns null when this provider is not {@link #active()},
 		 * or when the matching user is not {@link User.Type#active()}, whoever the caller is.</p>
+		 * <p>The security manager calls it while the other attempts on the user the credentials name wait their turn
+		 * (see {@link aeonics.manager.Security#authenticate(Provider.Type, Data)}): an implementation must not
+		 * authenticate or confirm another user through the security manager, as two such attempts would wait for each
+		 * other forever.</p>
 		 * @param context the authentication credentials
 		 * @return the matching user instance or null if no user matches
 		 */
