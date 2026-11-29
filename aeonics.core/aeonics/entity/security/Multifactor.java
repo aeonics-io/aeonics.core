@@ -289,6 +289,7 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 			
 			/**
 			 * Returns the code of a proof of this provider: a map whose <code>code</code> is a text of digits only
+			 * @param proof the proof the user gave
 			 * @return the code, or null if the proof is not one of this provider
 			 */
 			private static String code(Data proof)
