@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import aeonics.data.Data;
+import aeonics.manager.Config;
 import aeonics.manager.Logger;
 import aeonics.manager.Manager;
 import aeonics.template.Item;
@@ -677,6 +678,18 @@ public abstract class Storage extends Item<Storage.Type>
 				return Path.of(normalize(path));
 			}
 			
+			/**
+			 * The most elements a listing returns: the maximum record count of this storage, or the default one of the
+			 * database storages when this storage does not set it
+			 * @return the limit, 0 or a negative value for no limit
+			 */
+			private int limit()
+			{
+				Data own = valueOf("maxRecords");
+				if( own == null || own.isNull() || own.isEmpty() ) return Manager.of(Config.class).get(Database.class, "maxrecords").asInt();
+				return own.asInt();
+			}
+			
 			private AtomicReference<Data> schema = new AtomicReference<>();
 			private Data schema()
 			{
@@ -1081,7 +1094,7 @@ public abstract class Storage extends Item<Storage.Type>
 				if( p.getNameCount() >= 2 ) return Collections.emptyList();
 				else if( p.getNameCount() == 0 || p.equals(Path.of("")) )
 				{
-					int limit = valueOf("maxRecords").asInt();
+					int limit = limit();
 					List<String> all = new ArrayList<>();
 					for( Data t : schema() )
 					{
@@ -1089,7 +1102,7 @@ public abstract class Storage extends Item<Storage.Type>
 						all.addAll(
 							tree(table).stream().map(id -> table.concat(id)).collect(Collectors.toList())
 						);
-						if( all.size() >= limit ) return all;
+						if( limit > 0 && all.size() >= limit ) return new ArrayList<>(all.subList(0, limit));
 					}
 					return all;
 				}
@@ -1134,13 +1147,9 @@ public abstract class Storage extends Item<Storage.Type>
 							
 							String sql = "SELECT " + primary + " FROM " + t.asString("name") + " ORDER BY " + primary + " ASC";
 							
-							int limit = valueOf("maxRecords").asInt();
-							if( limit > 0 )
-								sql += " OFFSET 0 ROWS FETCH FIRST " + limit + " ROWS ONLY";
-							
 							try
 							{
-								Data rows = db().query(sql); 
+								Data rows = db().rows(limit(), sql); 
 							
 								for( Data row : rows )
 									list.add(row.asString(primary));
@@ -1204,11 +1213,18 @@ public abstract class Storage extends Item<Storage.Type>
 				.add(new Parameter("maxRecords")
 					.summary("Maximum record count")
 					.description("When listing the content of the storage, a database may have a large number of rows. This parameter limits the number of returned "
-						+ "elements. The elements are always sorted in ascending order. Setting this parameter to 0 or a negative value means unlimited.")
+						+ "elements. The elements are always sorted in ascending order. Setting this parameter to 0 or a negative value means unlimited. "
+						+ "When it is not set, the default maximum record count of the database storages applies.")
 					.format(Parameter.Format.NUMBER)
 					.rule(Parameter.Rule.INTEGER)
-					.defaultValue(-1)
 					.optional(true))
+				.config(Database.class, new Parameter("maxrecords")
+					.summary("Default maximum record count")
+					.description("The maximum record count of every database storage that does not set its own: the most elements a listing of the storage "
+						+ "returns. Setting this parameter to 0 or a negative value means unlimited.")
+					.format(Parameter.Format.NUMBER)
+					.rule(Parameter.Rule.INTEGER)
+					.defaultValue(1000))
 				;
 		}
 	}

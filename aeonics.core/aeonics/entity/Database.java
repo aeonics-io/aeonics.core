@@ -306,9 +306,23 @@ public class Database extends Item<Database.Type>
 		 */
 		public Data query(String sql, Object... params) throws SQLException
 		{
+			return query(0, sql, params);
+		}
+		
+		/**
+		 * Performs a query as {@link #query(String, Object...)} does, with a select giving at most a number of rows
+		 * @param maxRows the most rows a select gives, 0 or a negative value for all of them
+		 * @param sql the parameterized query to perform
+		 * @param params the parameters to substitute
+		 * @return the resulset (Data list), the inserted primary key (Data object), or the number of affected rows depending on the case
+		 * @throws SQLException if an error occurs at the database level
+		 */
+		Data query(int maxRows, String sql, Object... params) throws SQLException
+		{
 			Connection link = link();
 			try( PreparedStatement p = link.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS) )
 			{
+				if( maxRows > 0 ) p.setMaxRows(maxRows);
 				for( int i = 0; i < params.length; i++ )
 				{
 					if( params[i] instanceof Data )
@@ -376,7 +390,7 @@ public class Database extends Item<Database.Type>
 		}
 		
 		/**
-		 * Returns the list of tables that can be accessed from this connection.
+		 * Returns the list of tables that can be accessed from this connection: its tables and views, never the system tables of the driver.
 		 * 
 		 * <p>The returned data is a list of table descriptions that include:</p>
 		 * <ul>
@@ -394,7 +408,8 @@ public class Database extends Item<Database.Type>
 			Connection link = link();
 			try
 			{
-				ResultSet r = link.getMetaData().getTables(link.getCatalog(), link.getSchema(), "%", null);
+				// the tables and views of the database, without the system tables of the driver (indexes, catalog)
+				ResultSet r = link.getMetaData().getTables(link.getCatalog(), link.getSchema(), "%", new String[] { "TABLE", "VIEW" });
 				Data tables = Data.list();
 				while( r.next() )
 				{
@@ -875,10 +890,29 @@ public class Database extends Item<Database.Type>
 		 */
 		public Data query(long timeout, String sql, Object ... params) throws SQLException
 		{
+			return query(timeout, 0, sql, params);
+		}
+		
+		/**
+		 * Performs a query on this database, waiting indefinitely for a connection, with a select giving at most a
+		 * number of rows. The limit is the one of JDBC, which every driver applies whatever its SQL dialect.
+		 * @param maxRows the most rows a select gives, 0 or a negative value for all of them
+		 * @param sql the sql parameterized query
+		 * @param params the parameters of the query
+		 * @return the result as a list of map with column names in lower case
+		 * @throws SQLException if an error happens
+		 */
+		Data rows(int maxRows, String sql, Object ... params) throws SQLException
+		{
+			return query(-1, maxRows, sql, params);
+		}
+		
+		private Data query(long timeout, int maxRows, String sql, Object ... params) throws SQLException
+		{
 			long start = System.nanoTime();
 			try( PooledConnection c = next(timeout) )
 			{
-				return c.query(sql, params);
+				return c.query(maxRows, sql, params);
 			}
 			catch(SQLException e)
 			{
@@ -953,7 +987,7 @@ public class Database extends Item<Database.Type>
 		}
 		
 		/**
-		 * Returns the list of tables that can be accessed from this connection.
+		 * Returns the list of tables that can be accessed from this connection: its tables and views, never the system tables of the driver.
 		 * 
 		 * <p>The returned data is a list of table descriptions that include:</p>
 		 * <ul>
