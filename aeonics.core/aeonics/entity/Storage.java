@@ -62,19 +62,21 @@ public abstract class Storage extends Item<Storage.Type>
 	 * <li>backslashes '\\' are converted to '/'</li>
 	 * <li>blank or null is converted to ""</li>
 	 * </ul>
-	 * <p>A path holding a control character (C0, DEL and C1) or a format character (invisible formatting such as
-	 * zero width or direction marks) is refused rather than repaired. The normalized path never contains an empty,
-	 * '.' or '..' segment. A '..' that would climb above the root has nothing to remove and is dropped.</p>
+	 * <p>A path holding a character that is not printable text is refused rather than repaired: a control character
+	 * (C0, DEL and C1), a format character (invisible formatting such as zero width or direction marks), a line or
+	 * paragraph separator, a surrogate that is not part of a pair, or a noncharacter (U+FDD0 to U+FDEF and the last
+	 * two code points of every plane). The normalized path never contains an empty, '.' or '..' segment.
+	 * A '..' that would climb above the root has nothing to remove and is dropped.</p>
 	 * @param path the requested path
 	 * @return the normalized path
-	 * @throws IllegalArgumentException if the path holds a control or a format character
+	 * @throws IllegalArgumentException if the path holds a character that is not printable text
 	 */
 	public static String normalize(String path)
 	{
 		if( path == null ) return "";
 		
-		if( path.codePoints().anyMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT) )
-			throw new IllegalArgumentException("Invalid path: control and format characters are not allowed");
+		if( path.codePoints().anyMatch(Storage::invalid) )
+			throw new IllegalArgumentException("Invalid path: control, format, separator, unpaired surrogate and noncharacters are not allowed");
 		String cleaned = path.replace('\\', '/');
 		if( cleaned.isBlank() ) return "";
 		
@@ -94,11 +96,28 @@ public abstract class Storage extends Item<Storage.Type>
 	}
 	
 	/**
+	 * Tells whether a code point is refused in a path
+	 * @param c the code point, an unpaired surrogate being given as itself
+	 * @return true if the code point is not printable text
+	 */
+	private static boolean invalid(int c)
+	{
+		int type = Character.getType(c);
+		return Character.isISOControl(c)
+			|| type == Character.FORMAT
+			|| type == Character.SURROGATE
+			|| type == Character.LINE_SEPARATOR
+			|| type == Character.PARAGRAPH_SEPARATOR
+			|| (c >= 0xFDD0 && c <= 0xFDEF)
+			|| (c & 0xFFFE) == 0xFFFE;
+	}
+	
+	/**
 	 * Resolves the provided path against a root path
 	 * @param root the root path to resolve against (will not be normalized)
 	 * @param path the requested path (will be normalized)
 	 * @return the resolved path
-	 * @throws IllegalArgumentException if the path holds a control or a format character
+	 * @throws IllegalArgumentException if the path holds a character that is not printable text
 	 */
 	public static String resolve(String root, String path)
 	{
@@ -403,7 +422,7 @@ public abstract class Storage extends Item<Storage.Type>
 
 			/**
 			 * Adds a file found on disk to a listing, relative to a root. A file whose name the storage refuses (a
-			 * control or a format character) cannot be reached through the storage, and is left out.
+			 * character that is not printable text) cannot be reached through the storage, and is left out.
 			 * @param paths the listing
 			 * @param root the root the path is relative to
 			 * @param file the file found

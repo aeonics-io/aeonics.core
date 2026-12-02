@@ -19,6 +19,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.StringJoiner;
 import java.util.function.Consumer;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -490,24 +491,28 @@ public class Http
 				throw new IllegalArgumentException("Invalid headers");
 			if( queryString == null ) queryString = Data.empty();
 			
-			StringBuilder query = null;
+			String query;
 			if( queryString.isMap() )
 			{
-				query = new StringBuilder();
+				StringJoiner pairs = new StringJoiner("&");
 				for( Map.Entry<String, Data> p : queryString.entrySet() )
 				{
-					query.append(
+					pairs.add(
 						URLEncoder.encode(p.getKey(), StandardCharsets.UTF_8).replace("+", "%20") + 
 						"=" + 
-						URLEncoder.encode(p.getValue().asString(), StandardCharsets.UTF_8).replace("+", "%20") + 
-						"&");
+						URLEncoder.encode(p.getValue().asString(), StandardCharsets.UTF_8).replace("+", "%20"));
 				}
+				query = pairs.toString();
 			}
 			else
-				query = new StringBuilder(queryString.asString());
+				query = Objects.requireNonNullElse(queryString.asString(), "");
+			
+			// no query leaves the url as given, otherwise it is joined with a single '?' or '&'
+			if( !query.isEmpty() )
+				url += (url.indexOf('?') > 0 ? (url.endsWith("?") || url.endsWith("&") ? "" : "&") : "?") + query;
 			
 			HttpURLConnection.setFollowRedirects(true);
-			URL u = URI.create(url + (url.indexOf('?') > 0 ? "&" : "?") + query.toString()).toURL();
+			URL u = URI.create(url).toURL();
 
 			connection = (HttpURLConnection)u.openConnection();
 			connection.setRequestMethod(method);
