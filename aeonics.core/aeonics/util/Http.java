@@ -467,9 +467,11 @@ public class Http
 	public static Data get(String url, Data queryString, Data headers, String method, int timeout) { return get(url, queryString, headers, method, timeout, null); }
 	
 	/**
-	 * Fetches the specified resource using the provided method and include the parameters in the query string of the request
+	 * Fetches the specified resource using the provided method and include the parameters in the query string of the request.
+	 * The query is joined to the url with a single '?', or a single '&' when the url already holds a query, and placed
+	 * before the fragment; with no query, or an empty one, the url is requested as given.
 	 * @param url the url
-	 * @param queryString the content to append to the url in key/value pairs
+	 * @param queryString the content to append to the url: key/value pairs that are encoded, or a text sent as is
 	 * @param headers the http request headers
 	 * @param method the http method
 	 * @param timeout the request timeout in milliseconds. 0 means infinite.
@@ -507,9 +509,14 @@ public class Http
 			else
 				query = Objects.requireNonNullElse(queryString.asString(), "");
 			
-			// no query leaves the url as given, otherwise it is joined with a single '?' or '&'
+			// no query leaves the url as given, otherwise it is joined with a single '?' or '&', before the fragment
 			if( !query.isEmpty() )
-				url += (url.indexOf('?') > 0 ? (url.endsWith("?") || url.endsWith("&") ? "" : "&") : "?") + query;
+			{
+				int hash = url.indexOf('#');
+				String fragment = hash < 0 ? "" : url.substring(hash);
+				String base = hash < 0 ? url : url.substring(0, hash);
+				url = base + (base.indexOf('?') > 0 ? (base.endsWith("?") || base.endsWith("&") ? "" : "&") : "?") + query + fragment;
+			}
 			
 			HttpURLConnection.setFollowRedirects(true);
 			URL u = URI.create(url).toURL();
