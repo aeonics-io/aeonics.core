@@ -547,18 +547,11 @@ public class Database extends Item<Database.Type>
 				String u = valueOf("username").asString();
 				String p = valueOf("password").asString();
 				
-				if( !u.isBlank() && !p.isBlank() )
-				{
-					return new PooledConnection(this, DriverManager.getConnection(
-						valueOf("jdbc").asString(), 
-						valueOf("username").asString(), 
-						valueOf("password").asString()
-					));
-				}
+				// a username is sent whenever it is set, its password may be empty
+				if( !u.isBlank() )
+					return new PooledConnection(this, DriverManager.getConnection(valueOf("jdbc").asString(), u, p));
 				else
-				{
 					return new PooledConnection(this, DriverManager.getConnection(valueOf("jdbc").asString()));
-				}
 			}
 			catch(Exception e)
 			{
@@ -1162,12 +1155,12 @@ public class Database extends Item<Database.Type>
 				.optional(false))
 			.add(new Parameter("username")
 				.summary("Username")
-				.description("The username to connect to the database.")
+				.description("The username to connect to the database. When it is not set, the connection uses the jdbc url alone.")
 				.format(Parameter.Format.TEXT)
 				.optional(true))
 			.add(new Parameter("password")
 				.summary("Password")
-				.description("The password to connect to the database.")
+				.description("The password to connect to the database, sent with the username. It may be empty.")
 				.format(Parameter.Format.PASSWORD)
 				.optional(true))
 			.onCreate((data, instance) ->
