@@ -1,6 +1,7 @@
 package aeonics.util;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.zip.DataFormatException;
@@ -1123,6 +1124,29 @@ public class StringUtils
 			return false;
 		}
 		return true;
+	}
+	
+	/**
+	 * Encodes a text as a URL component, RFC 3986: the unreserved characters (letters, digits, '-', '.', '_' and '~')
+	 * are kept, every other character is written as the UTF-8 bytes of its code point, each byte as '%' followed by
+	 * two uppercase hex digits. A space is "%20", never "+". This is the encoding of a query name or value, and of
+	 * one path segment (a '/' is encoded too).
+	 * @param value the text, null giving an empty text
+	 * @return the encoded text
+	 */
+	public static String urlEncode(String value)
+	{
+		if( value == null ) return "";
+		StringBuilder encoded = new StringBuilder();
+		for( byte b : value.getBytes(StandardCharsets.UTF_8) )
+		{
+			int c = b & 0xFF;
+			if( (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~' )
+				encoded.append((char) c);
+			else
+				encoded.append('%').append("0123456789ABCDEF".charAt(c >>> 4)).append("0123456789ABCDEF".charAt(c & 0x0F));
+		}
+		return encoded.toString();
 	}
 	
 	/**

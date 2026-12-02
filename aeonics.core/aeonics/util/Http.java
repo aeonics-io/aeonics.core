@@ -467,25 +467,12 @@ public class Http
 	public static Data get(String url, Data queryString, Data headers, String method, int timeout) { return get(url, queryString, headers, method, timeout, null); }
 	
 	/**
-	 * Encodes a query name or value as RFC 3986: the unreserved characters (letters, digits, '-', '.', '_' and '~')
-	 * are kept, every other one is percent encoded from its UTF-8 bytes
-	 * @param value the text
-	 * @return the encoded text
-	 */
-	private static String queryEncode(String value)
-	{
-		return URLEncoder.encode(value, StandardCharsets.UTF_8)
-			.replace("+", "%20")
-			.replace("*", "%2A")
-			.replace("%7E", "~");
-	}
-	
-	/**
 	 * Fetches the specified resource using the provided method and include the parameters in the query string of the request.
 	 * The query is joined to the url with a single '?', or a single '&' when the url already holds a query, and placed
 	 * before the fragment; with no query, or an empty one, the url is requested as given.
 	 * @param url the url
-	 * @param queryString the content to append to the url: key/value pairs that are encoded, or a text sent as is
+	 * @param queryString the content to append to the url: key/value pairs, each encoded with
+	 * {@link StringUtils#urlEncode(String)}, or a text sent as is
 	 * @param headers the http request headers
 	 * @param method the http method
 	 * @param timeout the request timeout in milliseconds. 0 means infinite.
@@ -512,7 +499,7 @@ public class Http
 			{
 				StringJoiner pairs = new StringJoiner("&");
 				for( Map.Entry<String, Data> p : queryString.entrySet() )
-					pairs.add(queryEncode(p.getKey()) + "=" + queryEncode(p.getValue().asString()));
+					pairs.add(StringUtils.urlEncode(p.getKey()) + "=" + StringUtils.urlEncode(p.getValue().asString()));
 				query = pairs.toString();
 			}
 			else
