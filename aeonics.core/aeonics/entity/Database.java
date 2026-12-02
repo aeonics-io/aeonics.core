@@ -229,6 +229,11 @@ public class Database extends Item<Database.Type>
 		private Connection connection;
 		
 		/**
+		 * The connection settings of the pool when this connection was made: once they change, it is not reused
+		 */
+		private List<String> settings;
+		
+		/**
 		 * Creates a new connection attached to the specified pool
 		 * @param pool the connection pool
 		 * @param connection the underlying jdbc connection 
@@ -594,6 +599,43 @@ public class Database extends Item<Database.Type>
 			else return null;
 		}
 		
+		/**
+		 * Returns the connection settings: the driver, the jdbc url, the username and the password
+		 * @return the connection settings
+		 */
+		private List<String> settings()
+		{
+			return List.of(valueOf("driver").asString(), valueOf("jdbc").asString(), valueOf("username").asString(), valueOf("password").asString());
+		}
+		
+		/**
+		 * Whether a connection was made with the current connection settings
+		 * @param connection the connection
+		 * @return true if the settings did not change since the connection was made
+		 */
+		private boolean current(PooledConnection connection)
+		{
+			return settings().equals(connection.settings);
+		}
+		
+		/**
+		 * Closes the idle connections made with older connection settings. A connection in use made with older
+		 * settings is closed when it is returned, and an outdated connection is never given: once the settings
+		 * change, every connection given is made with the new ones.
+		 * @hidden
+		 */
+		@Internal
+		public void refreshConnections()
+		{
+			for( PooledConnection c : idle )
+			{
+				if( !current(c) && idle.remove(c) )
+				{
+					try { c.destroy(); } catch(Exception e) { /* silent */ }
+				}
+			}
+		}
+		
 		// =========================================
 		//
 		// CONNECTION POOL IMPLEMENTATION
@@ -738,10 +780,21 @@ public class Database extends Item<Database.Type>
 				{
 					if( closed ) throw new SQLException("The database is closed");
 					// past this point means that we are allowed to get a connection.
-					// if none left, create one
+					// an idle connection made with older settings is closed; if none left, create one
 					c = idle.poll();
+					while( c != null && !current(c) )
+					{
+						try { c.destroy(); } catch(Exception e) { /* silent */ }
+						c = idle.poll();
+					}
 					if( c == null )
+					{
+						// the settings are read before the connection is made: a change meanwhile makes it outdated,
+						// never current
+						List<String> settings = settings();
 						c = connection();
+						if( c != null ) c.settings = settings;
+					}
 					if( c == null )
 						throw new SQLException("No connection available");
 					active.offer(c);
@@ -800,12 +853,13 @@ public class Database extends Item<Database.Type>
 		{
 			if( active.remove(connection) )
 			{
-				// beyond the size of the pool, as after a shrink, a returned connection is closed rather than kept
-				if( !closed && idle.size() < permits.size() && connection.isValid() )
+				// beyond the size of the pool, as after a shrink, or made with older settings, a returned connection is
+				// closed rather than kept
+				if( !closed && idle.size() < permits.size() && current(connection) && connection.isValid() )
 				{
 					idle.offer(connection);
-					// closed meanwhile: the pool does not keep it
-					if( closed && idle.remove(connection) )
+					// closed or outdated meanwhile: the pool does not keep it
+					if( (closed || !current(connection)) && idle.remove(connection) )
 					{
 						try { connection.destroy(); } catch(Exception e) { /* silent */ }
 					}
@@ -1125,6 +1179,7 @@ public class Database extends Item<Database.Type>
 			{
 				if( data.get("parameters").containsKey("size") )
 					((Database.Type)instance).refreshPoolSize();
+				((Database.Type)instance).refreshConnections();
 			})
 			.cast();
 	}
