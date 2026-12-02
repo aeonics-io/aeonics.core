@@ -1,6 +1,5 @@
 package aeonics.entity.security;
 
-import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Supplier;
@@ -276,12 +275,13 @@ public abstract class Multifactor extends Item<Multifactor.Type>
 					.put("digits", Manager.of(Config.class).get(type(), "otpdigits"))
 					.put("algorithm", Manager.of(Config.class).get(type(), "otpalgorithm"));
 				
+				String issuer = StringUtils.urlEncode(Manager.of(Config.class).get(type(), "otpissuer").asString());
 				return info
 					.put("url", "otpauth://totp/" 
-						+ URLEncoder.encode(Manager.of(Config.class).get(type(), "otpissuer").asString(), StandardCharsets.UTF_8).replace("+", "%20") + ":" 
-						+ URLEncoder.encode(user.name(), StandardCharsets.UTF_8).replace("+", "%20") + "?" +
+						+ issuer + ":" 
+						+ StringUtils.urlEncode(user.name()) + "?" +
 						"secret=" + info.asString("secret") +
-						"&issuer=" + URLEncoder.encode(Manager.of(Config.class).get(type(), "otpissuer").asString(), StandardCharsets.UTF_8).replace("+", "%20") +
+						"&issuer=" + issuer +
 						"&algorithm=" + info.asString("algorithm") +
 						"&digits=" + info.asString("digits") +
 						"&period=" + info.asString("period"));

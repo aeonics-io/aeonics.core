@@ -10,7 +10,6 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
 import java.net.URL;
-import java.net.URLEncoder;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -330,9 +329,9 @@ public class Http
 					{
 						for( Map.Entry<String, Data> p : body.entrySet() )
 						{
-							content.write(URLEncoder.encode(p.getKey(), StandardCharsets.UTF_8).replace("+", "%20").getBytes(StandardCharsets.ISO_8859_1)); 
+							content.write(StringUtils.urlEncode(p.getKey()).getBytes(StandardCharsets.ISO_8859_1));
 							content.write('='); 
-							content.write(URLEncoder.encode(p.getValue().asString(), StandardCharsets.UTF_8).replace("+", "%20").getBytes(StandardCharsets.ISO_8859_1));
+							content.write(StringUtils.urlEncode(p.getValue().asString()).getBytes(StandardCharsets.ISO_8859_1));
 							content.write('&');
 						}
 					}
