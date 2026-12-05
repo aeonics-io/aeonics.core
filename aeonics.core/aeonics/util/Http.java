@@ -13,6 +13,7 @@ import java.net.URL;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.util.Base64;
 import java.util.List;
@@ -37,6 +38,9 @@ import aeonics.manager.Network;
  */
 public class Http
 {
+	/** the source of the multipart boundaries */
+	private static final SecureRandom RANDOM = new SecureRandom();
+	
 	/**
 	 * Returns an SSLContext to validate a mutual TLS authentication with the server.
 	 * @param clientCertificate the client certificate as PEM format
@@ -339,39 +343,40 @@ public class Http
 						content.write(body.asString().getBytes(StandardCharsets.ISO_8859_1));
 					break;
 				case "multipart/form-data":
-					connection.setRequestProperty("Content-Type", headers.asString("Content-Type") + ";boundary=\"a-e-o-n-i-c-s\"");
-					if( body.isMap() )
+					if( !body.isMap() )
+						throw new IllegalArgumentException("A multipart body must be a map of fields");
+					// a random boundary per request, so that a part content cannot predict it and end its part early
+					byte[] random = new byte[16];
+					RANDOM.nextBytes(random);
+					String boundary = "aeonics-" + StringUtils.toHexLower(random);
+					connection.setRequestProperty("Content-Type", headers.asString("Content-Type") + ";boundary=\"" + boundary + "\"");
+					for( Map.Entry<String, Data> p : body.entrySet() )
 					{
-						for( Map.Entry<String, Data> p : body.entrySet() )
+						Data value = p.getValue();
+						if( value.isMap() && value.containsKey("name") && value.containsKey("mime") && value.containsKey("content") )
 						{
-							Data value = p.getValue();
-							if( value.isMap() && value.containsKey("name") && value.containsKey("mime") && value.containsKey("content") )
-							{
-								// file upload
-								content.write("--a-e-o-n-i-c-s\r\nContent-Disposition: form-data; name=\"".getBytes(StandardCharsets.ISO_8859_1));
-								content.write(p.getKey().replaceAll("[\"\\r\\n\\x00]", "").getBytes(StandardCharsets.ISO_8859_1));
-								content.write("\"; filename=\"".getBytes(StandardCharsets.ISO_8859_1));
-								content.write(value.asString("name").replaceAll("[\"\\r\\n\\x00]", "").getBytes(StandardCharsets.ISO_8859_1));
-								content.write("\"\r\nContent-Type: ".getBytes(StandardCharsets.ISO_8859_1));
-								content.write(value.asString("mime").replaceAll("[\"\\r\\n\\x00]", "").getBytes(StandardCharsets.ISO_8859_1));
-								content.write("\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
-								content.write(value.asString("content").getBytes(StandardCharsets.ISO_8859_1)); 
-								content.write("\r\n".getBytes(StandardCharsets.ISO_8859_1));
-							}
-							else
-							{
-								// form data
-								content.write("--a-e-o-n-i-c-s\r\nContent-Disposition: form-data; name=\"".getBytes(StandardCharsets.ISO_8859_1));
-								content.write(p.getKey().replaceAll("[\"\\r\\n\\x00]", "").getBytes(StandardCharsets.ISO_8859_1));
-								content.write("\"\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
-								content.write(value.asString().getBytes(StandardCharsets.ISO_8859_1)); 
-								content.write("\r\n".getBytes(StandardCharsets.ISO_8859_1));
-							}
+							// file upload
+							content.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"").getBytes(StandardCharsets.ISO_8859_1));
+							content.write(p.getKey().replaceAll("[\"\\r\\n\\x00]", "").getBytes(StandardCharsets.ISO_8859_1));
+							content.write("\"; filename=\"".getBytes(StandardCharsets.ISO_8859_1));
+							content.write(value.asString("name").replaceAll("[\"\\r\\n\\x00]", "").getBytes(StandardCharsets.ISO_8859_1));
+							content.write("\"\r\nContent-Type: ".getBytes(StandardCharsets.ISO_8859_1));
+							content.write(value.asString("mime").replaceAll("[\"\\r\\n\\x00]", "").getBytes(StandardCharsets.ISO_8859_1));
+							content.write("\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
+							content.write(value.asString("content").getBytes(StandardCharsets.ISO_8859_1)); 
+							content.write("\r\n".getBytes(StandardCharsets.ISO_8859_1));
 						}
-						content.write("--a-e-o-n-i-c-s--\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
+						else
+						{
+							// form data
+							content.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"").getBytes(StandardCharsets.ISO_8859_1));
+							content.write(p.getKey().replaceAll("[\"\\r\\n\\x00]", "").getBytes(StandardCharsets.ISO_8859_1));
+							content.write("\"\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
+							content.write(value.asString().getBytes(StandardCharsets.ISO_8859_1)); 
+							content.write("\r\n".getBytes(StandardCharsets.ISO_8859_1));
+						}
 					}
-					else
-						throw new IllegalArgumentException("Invalid multipart boundary");
+					content.write(("--" + boundary + "--\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
 					break;
 				default:
 					content.write(body.asString().getBytes(StandardCharsets.ISO_8859_1));
