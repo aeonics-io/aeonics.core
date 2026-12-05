@@ -237,6 +237,16 @@ public abstract class Config extends Manager.Type
 	public abstract boolean contains(String type, String name);
 	
 	/**
+	 * Checks if the configuration parameter for the specified entity type and parameter name was declared
+	 * ({@link #declare(String, Parameter)}). A value set or watched without a declaration does not declare it.
+	 * @param type the entity type (will be sanitized)
+	 * @param name the name of the configuration parameter (will be sanitized)
+	 * @return true if the configuration parameter is declared
+	 * @see #declare(String, Parameter)
+	 */
+	public abstract boolean declared(String type, String name);
+	
+	/**
 	 * Checks if the configuration parameter for the specified entity type and parameter name exists: declared, or
 	 * with a value set. A parameter that is only watched does not exist.
 	 * @param type the entity type
