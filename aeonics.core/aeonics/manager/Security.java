@@ -406,7 +406,9 @@ public abstract class Security extends Manager.Type
 	{
 		if( user == null )
 		{
+			// the typed login is never logged: people type their password in the username field
 			if( claimed != null ) recordFailedAuthentication(claimed);
+			else Manager.of(Logger.class).audit(Security.class, "Authentication failed for an unknown login");
 			return User.ANONYMOUS;
 		}
 		return isLocked(user.id()) ? User.ANONYMOUS : user;
