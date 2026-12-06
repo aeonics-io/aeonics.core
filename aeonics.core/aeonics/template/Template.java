@@ -474,7 +474,7 @@ public class Template<T extends Entity> implements Documented
 				configManager.watch(config, instance::config);
 		}
 		
-		notify(onCreate, instance.onCreate(), data, instance);
+		triggerCallbacks(onCreate, instance.onCreate(), data, instance);
 		return instance;
 	}
 	
@@ -491,7 +491,7 @@ public class Template<T extends Entity> implements Documented
 			throw new IllegalArgumentException("An entity with the id " + id + " already exists");
 		if( !onValidate.isEmpty() ) validate(data, null);
 		
-		// a creation reads every parameter and relationship: an absent one takes its default, or its minimum count
+		// a creation reads every parameter and relationship: an absent parameter takes its default, an absent relationship has no link
 		Map<Parameter, Data> values = readParameters(section(data, "parameters"), true);
 		Map<Relationship, Data> links = readRelationships(section(data, "relationships"), true);
 		
@@ -666,7 +666,7 @@ public class Template<T extends Entity> implements Documented
 	 * @param data the input data
 	 * @param instance the entity
 	 */
-	private void notify(Callback<Data, T> generic, Callback<Data, Entity> own, Data data, T instance)
+	private void triggerCallbacks(Callback<Data, T> generic, Callback<Data, Entity> own, Data data, T instance)
 	{
 		// set the temporary instance for the callback, and restore the previous one after (nested calls)
 		T previous = current.get();
@@ -710,7 +710,7 @@ public class Template<T extends Entity> implements Documented
 		// and the input is read once the checks have normalised it
 		synchronized( Registry.of(category()) ) { change(data, instance); }
 
-		notify(onUpdate, instance.onUpdate(), data, instance);
+		triggerCallbacks(onUpdate, instance.onUpdate(), data, instance);
 		return instance;
 	}
 
