@@ -131,6 +131,12 @@ public abstract class Item<T extends Entity>
 	 * Returns the default entity supertype.
 	 * By default, this method returns the current class.
 	 * This method may be implemented by subclasses to specify the entity supertype.
+	 * 
+	 * <p>For an anonymous class ({@code new Endpoint.Rest() { }}), the type is that class: its generated name
+	 * ({@code ...$3}) is the key of its template in the {@link Factory}, and every entity built from it finds its
+	 * template under that key. This name depends on the order of the anonymous classes in the source file, so it
+	 * may change with any edit: an entity whose type is an anonymous class must use the snapshot mode {@code NONE},
+	 * or {@code UPDATE} which applies onto the live entity found by its id, never one that creates it from a snapshot.</p>
 	 * @return the default entity supertype
 	 */
 	protected Class<? extends Item<? super T>> defaultType() { return (Class<? extends Item<? super T>>) this.getClass(); }
