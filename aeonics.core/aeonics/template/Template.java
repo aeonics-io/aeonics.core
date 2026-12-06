@@ -369,7 +369,7 @@ public class Template<T extends Entity> implements Documented
 	/**
 	 * Adds a check that runs before an entity is created or updated by this template, before anything is applied or
 	 * registered. The check receives the input data and the existing entity: on update, the entity to modify; on
-	 * creation, the registered entity of the same id that the new one replaces, or null. A check that throws refuses
+	 * creation, null (a creation never replaces a registered entity). A check that throws refuses
 	 * the change, which leaves the registry and the entity untouched. A check may also normalise the input, for
 	 * instance trim a value, before it is applied.
 	 * <p>The checks and the change are exclusive per category: no other creation or update of the same category

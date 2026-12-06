@@ -661,7 +661,7 @@ public abstract class Step extends Item<Step.Type>
 	
 	/**
 	 * This class represents the Origin of data. It is the starting point of a data flow. 
-	 * <p>For each mew message, you should call the {@link Origin.Type#produce(Message, String)} method to inject data in the system, 
+	 * <p>For each new message, you should call the {@link Origin.Type#produce(Message, String)} method to inject data in the system, 
 	 * which will transfer the message to next processing steps.</p>
 	 * 
 	 * <p>There are two recommended ways to create your own item inline (without creating a full class).
@@ -687,10 +687,10 @@ public abstract class Step extends Item<Step.Type>
 	 * </pre>
 	 * 
 	 * <p>If you need more control over the behavior such as private member variables or multiple
-	 * methods, then you need to declare a custom entity end register it <b>before</b> calling the template method:</p>
+	 * methods, then you need to declare a custom entity and register it <b>before</b> calling the template method:</p>
 	 * <pre>
 	 * public static class MyEntity extends Origin.Type {
-	 *     private void start() { }
+	 *     public void start() { }
 	 *     public void stop() { }
 	 * }
 	 * 
@@ -1349,11 +1349,11 @@ public abstract class Step extends Item<Step.Type>
 	 * </pre>
 	 * 
 	 * <p>If you need more control over the behavior such as private member variables or multiple
-	 * methods, then you need to declare a custom entity end register it <b>before</b> calling the template method:</p>
+	 * methods, then you need to declare a custom entity and register it <b>before</b> calling the template method:</p>
 	 * <pre>
 	 * public static class MyEntity extends Destination.Type {
 	 *     private void log(Message message) { System.out.println(message); }
-	 *     public Message process(Message message, String input) { log(message); return null; }
+	 *     protected void process(Message message, String input) { log(message); }
 	 * }
 	 * 
 	 * Destination.Type item = new Destination() { } // &lt;-- note the '{ }' to create a new anonymous class
@@ -1369,7 +1369,6 @@ public abstract class Step extends Item<Step.Type>
 	 *     
 	 *     .create(); // &lt;-- create an instance of the entity and register it in the registry
 	 * </pre>
-	 * <p>Note that the output argument will always be <code>null</code> and the method should always return <code>null</code>.</p>
 	 */
 	public static abstract class Destination extends Step
 	{
