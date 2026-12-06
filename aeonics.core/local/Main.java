@@ -133,6 +133,7 @@ public class Main extends Plugin
 		Factory.add(new Role());
 		Factory.add(new Rule.And());
 		Factory.add(new Rule.AskProviders());
+		Factory.add(new Rule.Group());
 		Factory.add(new Rule.MatchAll());
 		Factory.add(new Rule.MatchAttribute());
 		Factory.add(new Rule.MatchContext());
