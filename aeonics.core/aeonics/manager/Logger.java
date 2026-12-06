@@ -35,8 +35,8 @@ public abstract class Logger extends Manager.Type
 	public static final int WARNING = 900;
 	/**
 	 * Security audit events: sign-ins, second factors, consents, keys and tokens, administrative changes and code
-	 * deployments (899). One level below {@link #WARNING}, so that audit events have an explicit level to filter on and
-	 * pass whenever warnings do.
+	 * deployments (899). One level below {@link #WARNING}, so that audit events have an explicit level to filter on, and
+	 * warnings pass whenever audit events do.
 	 */
 	public static final int AUDIT = 899;
 	/**
