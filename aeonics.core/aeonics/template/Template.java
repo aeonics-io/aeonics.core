@@ -474,22 +474,7 @@ public class Template<T extends Entity> implements Documented
 				configManager.watch(config, instance::config);
 		}
 		
-		// set the temporary instance for the callback, and restore the previous one after (nested calls)
-		T previous = current.get();
-		current.set(instance);
-		
-		// trigger the generic callback
-		try { onCreate.trigger(data); }
-		catch(Exception e) { Manager.of(Logger.class).warning(Template.class, e); }
-		finally
-		{
-			if( previous == null ) current.remove();
-			else current.set(previous);
-		}
-		
-		// trigger the instance specific callback
-		instance.onCreate().trigger(data);
-		
+		notify(onCreate, instance.onCreate(), data, instance);
 		return instance;
 	}
 	
@@ -505,6 +490,10 @@ public class Template<T extends Entity> implements Documented
 		if( !id.isBlank() && Registry.<T>of(category()).get((T e) -> id.equals(e.id())) != null )
 			throw new IllegalArgumentException("An entity with the id " + id + " already exists");
 		if( !onValidate.isEmpty() ) validate(data, null);
+		
+		// a creation reads every parameter and relationship: an absent one takes its default, or its minimum count
+		Map<Parameter, Data> values = readParameters(section(data, "parameters"), true);
+		Map<Relationship, Data> links = readRelationships(section(data, "relationships"), true);
 		
 		Supplier<? extends T> creator = creator();
 		if( creator == null )
@@ -528,50 +517,9 @@ public class Template<T extends Entity> implements Documented
 		else
 			instance.name(data.asString("name"));
 		
-		Data data_parameters;
-		if( data.containsKey("parameters") && !data.isNull("parameters") ) data_parameters = data.get("parameters");
-		else data_parameters = Data.map();
-		if( !data_parameters.isMap() )
-			throw new IllegalArgumentException("Invalid entity parameters");
-		
-		for( Parameter p : parameters.values() )
-		{
-			Data value = p.decode(data_parameters.get(p.name()));
-			if( enforceParameterValidation() && !p.validate(value) )
-				throw new IllegalArgumentException("Invalid value for parameter " + p.name());
-			
-			instance.parameters().put(p.name(), Tuple.of(value, p));
-		}
-		
-		Data data_relationships;
-		if( data.containsKey("relationships") && !data.isNull("relationships") ) data_relationships = data.get("relationships");
-		else data_relationships = Data.map();
-		if( !data_relationships.isMap() )
-			throw new IllegalArgumentException("Invalid entity relationships");
-		
 		for( Relationship r : relationships.values() )
-		{
 			instance.defineRelation(r);
-			
-			Data rels = data_relationships.containsKey(r.name()) ? data_relationships.get(r.name()) : Data.list();
-			if( !rels.isList() ) rels = Data.list().add(rels);
-			
-			if( (r.min() > 0 && rels.size() < r.min()) || (r.max() > 0 && rels.size() > r.max()) )
-				throw new IllegalArgumentException("Invalid count for relationship " + r.name());
-			
-			for( Data link : rels )
-			{
-				for( Parameter p : r.parameters().values() )
-				{
-					Data given = link.get(p.name());
-					Data value = p.decode(given);
-					if( enforceParameterValidation() && !p.validate(value) )
-						throw new IllegalArgumentException("Invalid value for parameter " + p.name() + " of relationship " + r.name());
-					if( value != given ) link.put(p.name(), value);
-				}
-				instance.addUncheckedRelation(r.name(), link.asString("id"), link);
-			}
-		}
+		apply(instance, values, links);
 		
 		// force the instance in the registry
 		Registry.add(instance);
@@ -600,73 +548,139 @@ public class Template<T extends Entity> implements Documented
 	private void change(Data data, T instance)
 	{
 		validate(data, instance);
-
-		Data data_parameters;
-		if( data.containsKey("parameters") && !data.isNull("parameters") ) data_parameters = data.get("parameters");
-		else data_parameters = Data.map();
-		if( !data_parameters.isMap() )
-			throw new IllegalArgumentException("Invalid entity parameters");
 		
-		Data data_relationships;
-		if( data.containsKey("relationships") && !data.isNull("relationships") ) data_relationships = data.get("relationships");
-		else data_relationships = Data.map();
-		if( !data_relationships.isMap() )
-			throw new IllegalArgumentException("Invalid entity relationships");
+		// an update reads only the parameters and relationships present in the input
+		Map<Parameter, Data> values = readParameters(section(data, "parameters"), false);
+		Map<Relationship, Data> links = readRelationships(section(data, "relationships"), false);
 		
+		if( data.containsKey("name") )
+			instance.name(data.asString("name"));
+		apply(instance, values, links);
+	}
+	
+	/**
+	 * Returns a section of the input data, such as its parameters or relationships
+	 * @param data the input data
+	 * @param key the section name
+	 * @return the section, an empty map when absent or null
+	 * @throws IllegalArgumentException if the section is not a map
+	 */
+	private static Data section(Data data, String key)
+	{
+		Data section = data.containsKey(key) && !data.isNull(key) ? data.get(key) : Data.map();
+		if( !section.isMap() )
+			throw new IllegalArgumentException("Invalid entity " + key);
+		return section;
+	}
+	
+	/**
+	 * Decodes and validates the parameter values of the input
+	 * @param given the parameters section of the input
+	 * @param all true to read every parameter of this template, an absent one taking its default value; false to read
+	 * only the parameters present in the input
+	 * @return the decoded values, by parameter
+	 * @throws IllegalArgumentException if a value is invalid
+	 */
+	private Map<Parameter, Data> readParameters(Data given, boolean all)
+	{
 		Map<Parameter, Data> values = new LinkedHashMap<>();
 		for( Parameter p : parameters.values() )
 		{
-			if( !data_parameters.containsKey(p.name()) ) continue;
-		
-			Data value = p.decode(data_parameters.get(p.name()));
+			if( !all && !given.containsKey(p.name()) ) continue;
+			
+			Data value = p.decode(given.get(p.name()));
 			if( enforceParameterValidation() && !p.validate(value) )
 				throw new IllegalArgumentException("Invalid value for parameter " + p.name());
-		
+			
 			values.put(p, value);
 		}
-		
+		return values;
+	}
+	
+	/**
+	 * Checks the relationship counts of the input and decodes and validates the parameters of each link, in place
+	 * @param given the relationships section of the input
+	 * @param all true to read every relationship of this template, an absent one having no link; false to read only
+	 * the relationships present in the input
+	 * @return the links, as a list by relationship
+	 * @throws IllegalArgumentException if a count or a link parameter is invalid
+	 */
+	private Map<Relationship, Data> readRelationships(Data given, boolean all)
+	{
 		Map<Relationship, Data> links = new LinkedHashMap<>();
 		for( Relationship r : relationships.values() )
 		{
-			if( !data_relationships.containsKey(r.name()) ) continue;
-		
-			Data rels = data_relationships.get(r.name());
+			if( !all && !given.containsKey(r.name()) ) continue;
+			
+			Data rels = given.containsKey(r.name()) ? given.get(r.name()) : Data.list();
 			if( !rels.isList() ) rels = Data.list().add(rels);
-		
+			
 			if( (r.min() > 0 && rels.size() < r.min()) || (r.max() > 0 && rels.size() > r.max()) )
 				throw new IllegalArgumentException("Invalid count for relationship " + r.name());
-		
+			
 			for( Data link : rels )
 			{
 				for( Parameter p : r.parameters().values() )
 				{
-					Data given = link.get(p.name());
-					Data value = p.decode(given);
-					if( enforceParameterValidation() && !p.validate(value) )
+					Data value = link.get(p.name());
+					Data decoded = p.decode(value);
+					if( enforceParameterValidation() && !p.validate(decoded) )
 						throw new IllegalArgumentException("Invalid value for parameter " + p.name() + " of relationship " + r.name());
-					if( value != given ) link.put(p.name(), value);
+					if( decoded != value ) link.put(p.name(), decoded);
 				}
 			}
-		
+			
 			links.put(r, rels);
 		}
-		
-		if( data.containsKey("name") )
-			instance.name(data.asString("name"));
-
+		return links;
+	}
+	
+	/**
+	 * Applies validated values to an entity: each parameter value is set, and each relationship is replaced by its links
+	 * @param instance the entity
+	 * @param values the parameter values
+	 * @param links the links, as a list by relationship
+	 */
+	private static void apply(Entity instance, Map<Parameter, Data> values, Map<Relationship, Data> links)
+	{
 		for( Map.Entry<Parameter, Data> value : values.entrySet() )
 		{
 			Tuple<Data, Parameter> t = instance.parameters().get(value.getKey().name());
 			if( t == null ) instance.parameters().put(value.getKey().name(), Tuple.of(value.getValue(), value.getKey()));
 			else t.a = value.getValue();
 		}
-
+		
 		for( Map.Entry<Relationship, Data> link : links.entrySet() )
 		{
 			instance.clearRelation(link.getKey().name());
 			for( Data one : link.getValue() )
 				instance.addUncheckedRelation(link.getKey().name(), one.asString("id"), one);
 		}
+	}
+	
+	/**
+	 * Runs the callbacks of a creation or an update: the one of this template, whose failure is logged, then the one
+	 * of the entity
+	 * @param generic the callback of this template
+	 * @param own the callback of the entity
+	 * @param data the input data
+	 * @param instance the entity
+	 */
+	private void notify(Callback<Data, T> generic, Callback<Data, Entity> own, Data data, T instance)
+	{
+		// set the temporary instance for the callback, and restore the previous one after (nested calls)
+		T previous = current.get();
+		current.set(instance);
+		
+		try { generic.trigger(data); }
+		catch(Exception e) { Manager.of(Logger.class).warning(Template.class, e); }
+		finally
+		{
+			if( previous == null ) current.remove();
+			else current.set(previous);
+		}
+		
+		own.trigger(data);
 	}
 	
 	/**
@@ -696,22 +710,7 @@ public class Template<T extends Entity> implements Documented
 		// and the input is read once the checks have normalised it
 		synchronized( Registry.of(category()) ) { change(data, instance); }
 
-		// set the temporary instance for the callback, and restore the previous one after (nested calls)
-		T previous = current.get();
-		current.set(instance);
-		
-		// trigger the generic callback
-		try { onUpdate.trigger(data); }
-		catch(Exception e) { Manager.of(Logger.class).warning(Template.class, e); }
-		finally
-		{
-			if( previous == null ) current.remove();
-			else current.set(previous);
-		}
-		
-		// trigger the instance specific callback
-		instance.onUpdate().trigger(data);
-				
+		notify(onUpdate, instance.onUpdate(), data, instance);
 		return instance;
 	}
 
