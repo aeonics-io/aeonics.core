@@ -661,14 +661,14 @@ public abstract class Step extends Item<Step.Type>
 	
 	/**
 	 * This class represents the Origin of data. It is the starting point of a data flow. 
-	 * <p>For each mew message, you should call the {@link Origin.Type#produce(Message, String)} method to inject data in the system, 
+	 * <p>For each new message, you should call the {@link Origin.Type#produce(Message, String)} method to inject data in the system, 
 	 * which will transfer the message to next processing steps.</p>
 	 * 
 	 * <p>There are two recommended ways to create your own item inline (without creating a full class).
 	 * The first method allows to provide the data collector function and registers automatically the template in
 	 * the factory and the instance in the registry:</p>
 	 * <pre>
-	 * Origin.Type item = new Origin() { } // &lt;-- note the '{ }' to create a new anonymous class
+	 * Origin.Background item = new Origin() { } // &lt;-- note the '{ }' to create a new anonymous class
 	 *     
 	 *     // specify which variant to use
 	 *     .target(Origin.Background.class)
@@ -683,14 +683,14 @@ public abstract class Step extends Item<Step.Type>
 	 *     
 	 *     // set the processing function
 	 *     .&lt;Origin.Background&gt;cast()
-	 *     .run(() -&gt; { })
+	 *     .run(() -&gt; { });
 	 * </pre>
 	 * 
 	 * <p>If you need more control over the behavior such as private member variables or multiple
-	 * methods, then you need to declare a custom entity end register it <b>before</b> calling the template method:</p>
+	 * methods, then you need to declare a custom entity and register it <b>before</b> calling the template method:</p>
 	 * <pre>
 	 * public static class MyEntity extends Origin.Type {
-	 *     private void start() { }
+	 *     public void start() { }
 	 *     public void stop() { }
 	 * }
 	 * 
@@ -705,7 +705,8 @@ public abstract class Step extends Item<Step.Type>
 	 *     // add all your template documentation
 	 *     .summary("Does something")
 	 *     
-	 *     .create(); // &lt;-- create an instance of the entity and register it in the registry
+	 *     .create() // &lt;-- create an instance of the entity and register it in the registry
+	 *     .&lt;Origin.Type&gt;cast();
 	 * </pre>
 	 */
 	public static class Origin extends Step
@@ -1219,6 +1220,7 @@ public abstract class Step extends Item<Step.Type>
 	 *     .create() // &lt;-- create an instance of the entity and register it in the registry
 	 *     
 	 *     // set the processing function
+	 *     .&lt;Action.Type&gt;cast()
 	 *     .processor((message, input, output) -&gt; null); // &lt;-- the process logic
 	 * </pre>
 	 * 
@@ -1227,8 +1229,8 @@ public abstract class Step extends Item<Step.Type>
 	 * <pre>
 	 * public static class MyEntity extends Action.Type {
 	 *     private int response = 42;
-	 *     private Message respond() { return new Message().content().put("foo", response); }
-	 *     public Message process(Message message, String input, String output) { return respond(); }
+	 *     private Message respond() { return new Message("response").content(Data.map().put("foo", response)); }
+	 *     protected Message process(Message message, String input, String output) { return respond(); }
 	 * }
 	 * 
 	 * Action.Type action = new Action() { } // &lt;-- note the '{ }' to create a new anonymous class
@@ -1242,7 +1244,8 @@ public abstract class Step extends Item<Step.Type>
 	 *     // add all your template documentation
 	 *     .summary("Does something")
 	 *     
-	 *     .create(); // &lt;-- create an instance of the entity and register it in the registry
+	 *     .create() // &lt;-- create an instance of the entity and register it in the registry
+	 *     .&lt;Action.Type&gt;cast();
 	 * </pre>
 	 */
 	public static abstract class Action extends Step
@@ -1345,15 +1348,16 @@ public abstract class Step extends Item<Step.Type>
 	 *     .create() // &lt;-- create an instance of the entity and register it in the registry
 	 *     
 	 *     // set the processing function
+	 *     .&lt;Destination.Type&gt;cast()
 	 *     .processor((message, input) -&gt; {}); // &lt;-- the process logic
 	 * </pre>
 	 * 
 	 * <p>If you need more control over the behavior such as private member variables or multiple
-	 * methods, then you need to declare a custom entity end register it <b>before</b> calling the template method:</p>
+	 * methods, then you need to declare a custom entity and register it <b>before</b> calling the template method:</p>
 	 * <pre>
 	 * public static class MyEntity extends Destination.Type {
 	 *     private void log(Message message) { System.out.println(message); }
-	 *     public Message process(Message message, String input) { log(message); return null; }
+	 *     protected void process(Message message, String input) { log(message); }
 	 * }
 	 * 
 	 * Destination.Type item = new Destination() { } // &lt;-- note the '{ }' to create a new anonymous class
@@ -1367,9 +1371,9 @@ public abstract class Step extends Item<Step.Type>
 	 *     // add all your template documentation
 	 *     .summary("Does something")
 	 *     
-	 *     .create(); // &lt;-- create an instance of the entity and register it in the registry
+	 *     .create() // &lt;-- create an instance of the entity and register it in the registry
+	 *     .&lt;Destination.Type&gt;cast();
 	 * </pre>
-	 * <p>Note that the output argument will always be <code>null</code> and the method should always return <code>null</code>.</p>
 	 */
 	public static abstract class Destination extends Step
 	{
