@@ -34,6 +34,12 @@ public abstract class Logger extends Manager.Type
 	 */
 	public static final int WARNING = 900;
 	/**
+	 * Security audit events: sign-ins, second factors, consents, keys and tokens, administrative changes and code
+	 * deployments (899). One level below {@link #WARNING}, so that audit events have an explicit level to filter on, and
+	 * warnings pass whenever audit events do.
+	 */
+	public static final int AUDIT = 899;
+	/**
 	 * Meaningful information (800)
 	 */
 	public static final int INFO = 800;
@@ -290,6 +296,71 @@ public abstract class Logger extends Manager.Type
 	 * @param supplier function that provides the optional parameters as an <em>Object[]</em>
 	 */
 	public void warning(final String type, final String message, final Supplier<Object[]> supplier) { log(WARNING, type, message, supplier); }
+	
+	
+	// ============================
+	// AUDIT
+	// ============================
+	
+	/**
+	 * Alias of {@link log(int, Class, Object)} with level {@link #AUDIT}
+	 * @param type the class type this log entry relates to
+	 * @param o the object to log
+	 */
+	public void audit(final Class<?> type, final Object o) { log(AUDIT, (type == null ? null : type.getCanonicalName()), "{}", o); }
+	
+	/**
+	 * Alias of {@link log(int, Class, Throwable)} with level {@link #AUDIT}
+	 * @param type the class type this log entry relates to
+	 * @param t the exception to log
+	 */
+	public void audit(final Class<?> type, final Throwable t) { log(AUDIT, (type == null ? null : type.getCanonicalName()), "{}", t); }
+	
+	/**
+	 * Alias of {@link log(int, Class, String, Object...)} with level {@link #AUDIT}
+	 * @param type the class type this log entry relates to
+	 * @param message the message to log (substitution placeholder is "{}")
+	 * @param params optional additional parameters to log
+	 */
+	public void audit(final Class<?> type, final String message, final Object ...params) { log(AUDIT, (type == null ? null : type.getCanonicalName()), message, params); }
+	
+	/**
+	 * Alias of {@link log(int, String, Object)} with level {@link #AUDIT}
+	 * @param type the textual context this log entry relates to
+	 * @param o the object to log
+	 */
+	public void audit(final String type, final Object o) { log(AUDIT, type, "{}", o); }
+	
+	/**
+	 * Alias of {@link log(int, String, Throwable)} with level {@link #AUDIT}
+	 * @param type the textual context this log entry relates to
+	 * @param t the exception to log
+	 */
+	public void audit(final String type, final Throwable t) { log(AUDIT, type, "{}", t); }
+	
+	/**
+	 * Alias of {@link log(int, String, String, Object...)} with level {@link #AUDIT}
+	 * @param type the textual context this log entry relates to
+	 * @param message the message to log (substitution placeholder is "{}")
+	 * @param params optional additional parameters to log
+	 */
+	public void audit(final String type, final String message, final Object ...params) { log(AUDIT, type, message, params); }
+	
+	/**
+	 * Alias of {@link log(int, Class, String, Supplier)} with level {@link #AUDIT}
+	 * @param type the class type this log entry relates to
+	 * @param message the message to log (substitution placeholder is "{}")
+	 * @param supplier function that provides the optional parameters as an <em>Object[]</em>
+	 */
+	public void audit(final Class<?> type, final String message, final Supplier<Object[]> supplier) { log(AUDIT, type, message, supplier); }
+	
+	/**
+	 * Alias of {@link log(int, String, String, Supplier)} with level {@link #AUDIT}
+	 * @param type the textual context this log entry relates to
+	 * @param message the message to log (substitution placeholder is "{}")
+	 * @param supplier function that provides the optional parameters as an <em>Object[]</em>
+	 */
+	public void audit(final String type, final String message, final Supplier<Object[]> supplier) { log(AUDIT, type, message, supplier); }
 	
 	
 	// ============================

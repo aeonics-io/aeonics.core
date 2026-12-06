@@ -319,7 +319,7 @@ public abstract class Security extends Manager.Type
 		if( claimed == null ) return settle(null, attempt(provider, credentials));
 		synchronized( claimed.lock() )
 		{
-			if( isLocked(claimed.id()) ) return User.ANONYMOUS;
+			if( isLocked(claimed.id()) ) return locked(claimed);
 			return settle(claimed.id(), attempt(provider, credentials));
 		}
 	}
@@ -337,7 +337,7 @@ public abstract class Security extends Manager.Type
 		if( claimed == null ) return settle(null, attempt(credentials));
 		synchronized( claimed.lock() )
 		{
-			if( isLocked(claimed.id()) ) return User.ANONYMOUS;
+			if( isLocked(claimed.id()) ) return locked(claimed);
 			return settle(claimed.id(), attempt(credentials));
 		}
 	}
@@ -358,7 +358,7 @@ public abstract class Security extends Manager.Type
 		if( user == null || user == User.ANONYMOUS ) return false;
 		synchronized( user.lock() )
 		{
-			if( isLocked(user.id()) ) return false;
+			if( isLocked(user.id()) ) { locked(user); return false; }
 			boolean confirmed = Multifactor.check(user, proof);
 			if( confirmed ) recordSuccessfulAuthentication(user.id());
 			else recordFailedAuthentication(user.id());
@@ -406,10 +406,22 @@ public abstract class Security extends Manager.Type
 	{
 		if( user == null )
 		{
+			// the typed login is never logged: people type their password in the username field
 			if( claimed != null ) recordFailedAuthentication(claimed);
+			else Manager.of(Logger.class).audit(Security.class, "Authentication failed for an unknown login");
 			return User.ANONYMOUS;
 		}
 		return isLocked(user.id()) ? User.ANONYMOUS : user;
+	}
+	
+	/**
+	 * Logs an authentication refused because the user is locked, so that the attempts during a lock leave a trace
+	 * @return {@link User#ANONYMOUS}
+	 */
+	private static User.Type locked(User.Type user)
+	{
+		Manager.of(Logger.class).audit(Security.class, "Authentication refused for {}: account locked", user.name());
+		return User.ANONYMOUS;
 	}
 	
 	/**
@@ -442,6 +454,9 @@ public abstract class Security extends Manager.Type
 	 * sets the number of failures, the times and the maximum.</p>
 	 * <p>{@link User#SYSTEM} and {@link User#ANONYMOUS} are ignored,
 	 * and so is a null or blank id.</p>
+	 * <p>The implementation logs the failure, and the lock it may start, at {@link Logger#AUDIT}. The authentication
+	 * methods of this class log the events that are not recorded: a failure of an unknown login, and an attempt refused
+	 * during a lock.</p>
 	 * @param userId the user id that failed authentication
 	 */
 	public abstract void recordFailedAuthentication(String userId);
@@ -449,6 +464,8 @@ public abstract class Security extends Manager.Type
 	/**
 	 * Records a successful authentication for the given user: the run of failed attempts of that user is reset.
 	 * This applies to all authentication mechanisms.
+	 * <p>The implementation logs the success at {@link Logger#AUDIT}: it is recorded once per authentication, when every
+	 * factor passed.</p>
 	 * @param userId the user id that successfully authenticated
 	 */
 	public abstract void recordSuccessfulAuthentication(String userId);
