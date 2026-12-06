@@ -668,7 +668,7 @@ public abstract class Step extends Item<Step.Type>
 	 * The first method allows to provide the data collector function and registers automatically the template in
 	 * the factory and the instance in the registry:</p>
 	 * <pre>
-	 * Origin.Type item = new Origin() { } // &lt;-- note the '{ }' to create a new anonymous class
+	 * Origin.Background item = new Origin() { } // &lt;-- note the '{ }' to create a new anonymous class
 	 *     
 	 *     // specify which variant to use
 	 *     .target(Origin.Background.class)
@@ -683,7 +683,7 @@ public abstract class Step extends Item<Step.Type>
 	 *     
 	 *     // set the processing function
 	 *     .&lt;Origin.Background&gt;cast()
-	 *     .run(() -&gt; { })
+	 *     .run(() -&gt; { });
 	 * </pre>
 	 * 
 	 * <p>If you need more control over the behavior such as private member variables or multiple
@@ -705,7 +705,8 @@ public abstract class Step extends Item<Step.Type>
 	 *     // add all your template documentation
 	 *     .summary("Does something")
 	 *     
-	 *     .create(); // &lt;-- create an instance of the entity and register it in the registry
+	 *     .create() // &lt;-- create an instance of the entity and register it in the registry
+	 *     .&lt;Origin.Type&gt;cast();
 	 * </pre>
 	 */
 	public static class Origin extends Step
@@ -1219,6 +1220,7 @@ public abstract class Step extends Item<Step.Type>
 	 *     .create() // &lt;-- create an instance of the entity and register it in the registry
 	 *     
 	 *     // set the processing function
+	 *     .&lt;Action.Type&gt;cast()
 	 *     .processor((message, input, output) -&gt; null); // &lt;-- the process logic
 	 * </pre>
 	 * 
@@ -1227,8 +1229,8 @@ public abstract class Step extends Item<Step.Type>
 	 * <pre>
 	 * public static class MyEntity extends Action.Type {
 	 *     private int response = 42;
-	 *     private Message respond() { return new Message().content().put("foo", response); }
-	 *     public Message process(Message message, String input, String output) { return respond(); }
+	 *     private Message respond() { return new Message("response").content(Data.map().put("foo", response)); }
+	 *     protected Message process(Message message, String input, String output) { return respond(); }
 	 * }
 	 * 
 	 * Action.Type action = new Action() { } // &lt;-- note the '{ }' to create a new anonymous class
@@ -1242,7 +1244,8 @@ public abstract class Step extends Item<Step.Type>
 	 *     // add all your template documentation
 	 *     .summary("Does something")
 	 *     
-	 *     .create(); // &lt;-- create an instance of the entity and register it in the registry
+	 *     .create() // &lt;-- create an instance of the entity and register it in the registry
+	 *     .&lt;Action.Type&gt;cast();
 	 * </pre>
 	 */
 	public static abstract class Action extends Step
@@ -1345,6 +1348,7 @@ public abstract class Step extends Item<Step.Type>
 	 *     .create() // &lt;-- create an instance of the entity and register it in the registry
 	 *     
 	 *     // set the processing function
+	 *     .&lt;Destination.Type&gt;cast()
 	 *     .processor((message, input) -&gt; {}); // &lt;-- the process logic
 	 * </pre>
 	 * 
@@ -1367,7 +1371,8 @@ public abstract class Step extends Item<Step.Type>
 	 *     // add all your template documentation
 	 *     .summary("Does something")
 	 *     
-	 *     .create(); // &lt;-- create an instance of the entity and register it in the registry
+	 *     .create() // &lt;-- create an instance of the entity and register it in the registry
+	 *     .&lt;Destination.Type&gt;cast();
 	 * </pre>
 	 */
 	public static abstract class Destination extends Step
