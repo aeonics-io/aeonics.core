@@ -115,9 +115,9 @@ public abstract class Network extends Manager.Type
 		
 		/**
 		 * Reads PEM content given as PEM text, a 'storage://' URL or a local path. A value that is none of these is
-		 * refused with the reason, and with the file when the value names one: a value without a dot is never written
-		 * in the message, since a key pasted without its PEM header (base64, which has no dot) would otherwise reach
-		 * the logs.
+		 * refused with the reason, naming the file only when the value looks like a path (a dot, no whitespace, no
+		 * PEM armor): a key pasted without its PEM header (base64 has no dot) or with text before it (an export
+		 * preamble) is never written in the message, which would otherwise reach the logs.
 		 * @param what what the value holds, named in the message: "certificate", "key" or "certificate chain"
 		 * @param value the PEM text, 'storage://' URL or local path
 		 * @return the content
@@ -131,7 +131,9 @@ public abstract class Network extends Manager.Type
 			if( value.startsWith("-----BEGIN ") )
 				return value.getBytes(StandardCharsets.ISO_8859_1);
 			
-			String file = value.indexOf('.') >= 0 ? "the file " + value : "the file named by the setting";
+			if( value.isBlank() ) throw new IllegalArgumentException("Empty " + what);
+			boolean pathLike = value.indexOf('.') >= 0 && value.indexOf("-----") < 0 && !value.matches("(?s).*\\s.*");
+			String file = pathLike ? "the file " + value : "the file named by the setting";
 			Path path;
 			try { path = Paths.get(value); }
 			catch(InvalidPathException e) { throw new IllegalArgumentException("Invalid " + what + ": " + file + " is not a valid path, nor PEM text"); }
