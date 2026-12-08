@@ -9,6 +9,9 @@ import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.KeyFactory;
 import java.security.KeyStore;
@@ -98,24 +101,54 @@ public abstract class Network extends Manager.Type
 		{
 			if( certificates == null || certificates.isBlank() ) throw new IllegalArgumentException("Empty certificate");
 			
-			InputStream certData = null;
-			if( certificates.startsWith("storage://") )
-				certData = URI.create(certificates).toURL().openConnection().getInputStream();
-			else if( certificates.startsWith("-----BEGIN ") )
-				certData = new ByteArrayInputStream(certificates.getBytes(StandardCharsets.ISO_8859_1));
-			else if( Files.isRegularFile(Paths.get(certificates)) )
-				certData = new ByteArrayInputStream(Files.readAllBytes(Paths.get(certificates)));
-			else
-				throw new IllegalArgumentException("Invalid certificate");
+			InputStream certData = new ByteArrayInputStream(pem("certificate", certificates));
 			
 			CertificateFactory factory = CertificateFactory.getInstance("X.509");
 			Object[] os = factory.generateCertificates(certData).toArray();
-			if( os.length == 0 ) throw new IllegalArgumentException("Invalid certificate");
+			if( os.length == 0 ) throw new IllegalArgumentException("Invalid certificate: no certificate found");
 			X509Certificate[] certs = new X509Certificate[os.length];
 			for( int i = 0; i < os.length; i++ )
 				certs[i] = (X509Certificate) os[i];
 			
 			return certs;
+		}
+		
+		/**
+		 * Reads PEM content given as PEM text, a 'storage://' URL or a local path. A value that is none of these is
+		 * refused with the reason, naming the file only when the value looks like a path (a dot, no whitespace, no
+		 * PEM armor): a key pasted without its PEM header (base64 has no dot) or with text before it (an export
+		 * preamble) is never written in the message, which would otherwise reach the logs.
+		 * @param what what the value holds, named in the message: "certificate", "key" or "certificate chain"
+		 * @param value the PEM text, 'storage://' URL or local path
+		 * @return the content
+		 * @throws IllegalArgumentException if the value is not PEM text and names no file this process can read
+		 * @throws Exception if a 'storage://' URL cannot be read
+		 */
+		private static byte[] pem(String what, String value) throws Exception
+		{
+			if( value.startsWith("storage://") )
+				try( InputStream in = URI.create(value).toURL().openConnection().getInputStream() ) { return in.readAllBytes(); }
+			if( value.startsWith("-----BEGIN ") )
+				return value.getBytes(StandardCharsets.ISO_8859_1);
+			
+			if( value.isBlank() ) throw new IllegalArgumentException("Empty " + what);
+			boolean pathLike = value.indexOf('.') >= 0 && value.indexOf("-----") < 0 && !value.matches("(?s).*\\s.*");
+			String file = pathLike ? "the file " + value : "the file named by the setting";
+			Path path;
+			try { path = Paths.get(value); }
+			catch(InvalidPathException e) { throw new IllegalArgumentException("Invalid " + what + ": " + file + " is not a valid path, nor PEM text"); }
+			
+			if( Files.isRegularFile(path) )
+			{
+				if( !Files.isReadable(path) )
+					throw new IllegalArgumentException("Invalid " + what + ": " + file + " cannot be read by this process");
+				return Files.readAllBytes(path);
+			}
+			if( Files.isDirectory(path) )
+				throw new IllegalArgumentException("Invalid " + what + ": " + file + " is a folder");
+			if( Files.exists(path, LinkOption.NOFOLLOW_LINKS) && !Files.exists(path) )
+				throw new IllegalArgumentException("Invalid " + what + ": " + file + " is a link whose target is missing or cannot be reached by this process");
+			throw new IllegalArgumentException("Invalid " + what + ": " + file + " does not exist, or a folder on its way cannot be crossed by this process");
 		}
 		
 		/**
@@ -129,15 +162,7 @@ public abstract class Network extends Manager.Type
 		 */
 		public static PrivateKey privateKey(X509Certificate cert, String key) throws Exception
 		{
-			String keyData = null;
-			if( key.startsWith("storage://") )
-				keyData = new String(URI.create(key).toURL().openConnection().getInputStream().readAllBytes(), StandardCharsets.ISO_8859_1);
-			else if( key.startsWith("-----BEGIN ") )
-				keyData = key;
-			else if( Files.isRegularFile(Paths.get(key)) )
-				keyData = new String(Files.readAllBytes(Paths.get(key)), StandardCharsets.ISO_8859_1);
-			else
-				throw new IllegalArgumentException("Invalid key");
+			String keyData = new String(pem("key", key), StandardCharsets.ISO_8859_1);
 			
 			keyData = keyData.replaceAll("\\s", "").replaceFirst(".*?-+[A-Z ]+-+", "").replaceFirst("-+[A-Z ]+-+.*$", "");
 			byte[] pk = Base64.getDecoder().decode(keyData);
@@ -232,19 +257,11 @@ public abstract class Network extends Manager.Type
 			// CERTIFICATE
 			// =============
 			
-			InputStream certData = null;
-			if( certificate.startsWith("storage://") )
-				certData = URI.create(certificate).toURL().openConnection().getInputStream();
-			else if( certificate.startsWith("-----BEGIN ") )
-				certData = new ByteArrayInputStream(certificate.getBytes(StandardCharsets.ISO_8859_1));
-			else if( Files.isRegularFile(Paths.get(certificate)) )
-				certData = new ByteArrayInputStream(Files.readAllBytes(Paths.get(certificate)));
-			else
-				throw new IllegalArgumentException("Invalid certificate");
+			InputStream certData = new ByteArrayInputStream(pem("certificate", certificate));
 			
 			CertificateFactory factory = CertificateFactory.getInstance("X.509");
 			Object[] os = factory.generateCertificates(certData).toArray();
-			if( os.length == 0 ) throw new IllegalArgumentException("Invalid certificate");
+			if( os.length == 0 ) throw new IllegalArgumentException("Invalid certificate: no certificate found");
 			X509Certificate[] certs = new X509Certificate[os.length];
 			for( int i = 0; i < os.length; i++ )
 				certs[i] = (X509Certificate) os[i];
@@ -258,15 +275,7 @@ public abstract class Network extends Manager.Type
 		
 			if( chain != null )
 			{
-				InputStream chainData = null;
-				if( chain.startsWith("storage://") )
-					chainData = URI.create(chain).toURL().openConnection().getInputStream();
-				else if( chain.startsWith("-----BEGIN ") )
-					chainData = new ByteArrayInputStream(chain.getBytes(StandardCharsets.ISO_8859_1));
-				else if( Files.isRegularFile(Paths.get(chain)) )
-					chainData = new ByteArrayInputStream(Files.readAllBytes(Paths.get(chain)));
-				else
-					throw new IllegalArgumentException("Invalid certificate");
+				InputStream chainData = new ByteArrayInputStream(pem("certificate chain", chain));
 				
 				os = factory.generateCertificates(chainData).toArray();
 				
